@@ -3660,6 +3660,42 @@ fn covers_are_requested_while_missing_and_drawn_once_resident() {
 }
 
 #[test]
+fn scrolling_albums_requests_visible_art_first_and_warms_the_next_grid_row() {
+    let tracks: Vec<_> = (0..1000)
+        .map(|n| Track {
+            album: format!("Album {n:04}"),
+            path: format!("/music/{n}/1.flac").into(),
+            online: true,
+            artwork: true,
+            ..Default::default()
+        })
+        .collect();
+    let mut ui = radios();
+    let mut m = app(Screen::Albums);
+    m.settings.album_view = reborn_core::AlbumView::Grid;
+    m.navigation.scroll = 400;
+    m.navigation.focus = 404;
+    ui.draw(&m, &tracks, false);
+    let requested = ui.take_wanted_thumbs();
+    let indices: Vec<_> = requested.iter().map(|&(_, at)| at).collect();
+    assert_eq!(&indices[..8], &(400..408).collect::<Vec<_>>());
+    assert_eq!(&indices[8..12], &[408, 409, 410, 411]);
+    assert_eq!(&indices[16..], &[399, 398, 397, 396, 395, 394, 393, 392]);
+
+    ui.set_resident_thumbs(requested.into_iter().map(|(k, _)| k));
+    m.navigation.scroll += 4;
+    m.navigation.focus += 4;
+    let frame = ui.draw(&m, &tracks, false);
+    assert_eq!(
+        frame
+            .iter()
+            .filter(|q| matches!(q.tex, reborn_graphics::Tex::Thumb(_)))
+            .count(),
+        8
+    );
+}
+
+#[test]
 fn the_artist_page_asks_for_the_covers_beside_the_three_it_shows() {
     let tracks: Vec<Track> = (0..12)
         .map(|n| Track {

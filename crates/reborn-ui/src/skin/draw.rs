@@ -58,6 +58,7 @@ pub(crate) struct Sheet<'a> {
 type Window = (Vec<Item>, usize, Option<usize>, usize);
 
 struct Row<'a> {
+    list_shows_art: &'a std::cell::Cell<bool>,
     item: &'a Item,
     index: usize,
     count: usize,
@@ -1139,7 +1140,10 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                 }
                 ArtSource::Row => {
                     let track = row
-                        .and_then(|r| r.item.art)
+                        .and_then(|r| {
+                            r.list_shows_art.set(true);
+                            r.item.art
+                        })
                         .and_then(|i| s.tracks.get(i).map(|t| (i, t)));
                     components::cover_rounded(c, s.ui, track, b.x, b.y, b.w, radius.min(32.));
                     if *radius > 32. {
@@ -1163,9 +1167,11 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             let b = at(*b, ox, oy);
             let list_start = c.draw.len();
             let layer = if *source == ListSource::Sheet { 3 } else { 2 };
+            let list_shows_art = std::cell::Cell::new(false);
             for (i, item) in items.iter().enumerate() {
                 let index = from + i;
                 let r = Row {
+                    list_shows_art: &list_shows_art,
                     item,
                     index,
                     count,
@@ -1197,6 +1203,9 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                 if r.focused && c.draw.len() > mark {
                     c.mark_focus(mark);
                 }
+            }
+            if s.m.screen == Screen::Albums && *source == ListSource::Rows && list_shows_art.get() {
+                s.ui.prefetch_album_covers(s.m, s.tracks, from..from + items.len());
             }
             if glide {
                 c.mark_moving(Moving::Rows {

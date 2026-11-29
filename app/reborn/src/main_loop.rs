@@ -303,7 +303,14 @@ pub(crate) fn run() -> Result<(), String> {
         thumbs: if headless {
             None
         } else {
-            Some(artwork::Worker::spawn().map_err(|e| e.to_string())?)
+            let wake = server.notifier().map_err(|e| e.to_string())?;
+            Some(
+                artwork::Worker::spawn(move || {
+                    use std::io::Write;
+                    let _ = (&wake).write(&[1]);
+                })
+                .map_err(|e| e.to_string())?,
+            )
         },
         playback,
         log: log.clone(),
@@ -861,6 +868,7 @@ impl MainLoop {
         self.periodic(rt);
         rt.lyrics_tick();
         self.render(rt);
+        self.request_artwork(rt);
         self.wait(rt);
         ControlFlow::Continue(())
     }
@@ -881,12 +889,15 @@ impl MainLoop {
         // A station's logo (no owner) or the restored song's cover (with its song), shown below.
         let mut logo = None;
         if let Some(worker) = &mut rt.thumbs {
-            // Upload finished thumbnails (a few per pass, so a burst never
-            // stalls a frame), then queue what the last frame could not show.
-            for _ in 0..3 {
+            // Limit uploads per pass so a burst of covers leaves time for input and drawing.
+            for index in 0..3 {
                 let Some(reply) = worker.try_reply() else {
                     break;
                 };
+                if index == 2 {
+                    // drain_wake coalesces replies. Service the rest of a burst on the next pass.
+                    self.server.wake();
+                }
                 if self.performance.enabled() {
                     self.performance.record("artwork", json!({"decode_ms":reply.decode_ms,"cache_hit":reply.cache_hit,"pixels":reply.rgba.as_ref().map(Vec::len)}));
                 }
@@ -947,6 +958,15 @@ impl MainLoop {
                     _ => {}
                 }
             }
+        }
+        if let Some((rgba, owner)) = logo {
+            rt.show_art(rgba, owner);
+        }
+    }
+
+    /// Submit this frame's missing covers before the main loop goes to sleep.
+    fn request_artwork(&mut self, rt: &mut Runtime) {
+        if let Some(worker) = &mut rt.thumbs {
             let wanted = rt.ui.take_wanted_thumbs();
             if !rt.model.screen_off && !rt.sleep_prepared && rt.graphics.is_some() {
                 let tracks = &rt.model.library.tracks;
@@ -1028,9 +1048,6 @@ impl MainLoop {
                     }
                 }
             }
-        }
-        if let Some((rgba, owner)) = logo {
-            rt.show_art(rgba, owner);
         }
     }
 

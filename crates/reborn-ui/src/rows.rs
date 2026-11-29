@@ -139,6 +139,38 @@ impl Ui {
             .map(|r| r.item(tracks))
             .collect()
     }
+    /// Warm up to a screenful on either side, after the drawn rows have requested their covers.
+    pub(crate) fn prefetch_album_covers(
+        &self,
+        m: &AppModel,
+        tracks: &[Track],
+        shown: std::ops::Range<usize>,
+    ) {
+        let mut catalog = self.catalog.borrow_mut();
+        self.ensure_catalog(&mut catalog, m, tracks);
+        let rows = &catalog.rows;
+        let ahead = shown.len().min(8);
+        let next = rows.iter().skip(shown.end).take(ahead);
+        let previous = rows[..shown.start.min(rows.len())].iter().rev().take(ahead);
+        let request = |row: &catalog::Row| {
+            let catalog::Row::Item(item) = row else {
+                return;
+            };
+            let Some(at) = item.art else { return };
+            if let Some(track) = tracks.get(at) {
+                let key = components::art_key(track);
+                if !self.thumb_resident(key) {
+                    self.want_thumb(key, at);
+                }
+            }
+        };
+        // At the top of the window the wheel is usually moving back up the list.
+        if m.navigation.focus.saturating_sub(shown.start) < shown.len() / 2 {
+            previous.chain(next).for_each(request);
+        } else {
+            next.chain(previous).for_each(request);
+        }
+    }
     pub(crate) fn row_count(&self, m: &AppModel, tracks: &[Track]) -> usize {
         if Self::is_catalog(m.screen) {
             let mut c = self.catalog.borrow_mut();

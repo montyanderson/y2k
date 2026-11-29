@@ -304,7 +304,7 @@ fn run() -> Result<(), String> {
         .position(|a| a == "--artwork-dir")
         .and_then(|i| args.get(i + 1))
     {
-        let mut worker = artwork::Worker::spawn().map_err(|e| e.to_string())?;
+        let mut worker = artwork::Worker::spawn(|| {}).map_err(|e| e.to_string())?;
         let fixtures = [
             "artwork-jpeg.flac",
             "artwork-png.flac",

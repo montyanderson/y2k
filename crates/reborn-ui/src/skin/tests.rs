@@ -382,6 +382,44 @@ fn the_list_scrolls_by_the_skins_row_count() {
     assert_eq!(crate::focus_target_count(&quads), 1);
 }
 
+#[test]
+fn album_list_scrolls_into_preloaded_artwork_in_both_directions() {
+    let layout = r#"{"albums":[{"type":"list","w":480,"rows":6,"row_height":40,
+        "row":[{"type":"art","size":32,"source":"row"}]}]}"#;
+    let mut ui = skinned(compile_test(layout).unwrap());
+    ui.ui_motion = false;
+    let mut tracks = library(1000);
+    for (i, t) in tracks.iter_mut().enumerate() {
+        t.album = format!("Album {i:04}");
+    }
+    let mut m = model(Screen::Albums);
+    m.settings.album_view = reborn_core::AlbumView::Grid;
+    m.navigation.scroll = 500;
+    m.navigation.focus = 505;
+    ui.draw(&m, &tracks, false);
+    let requests = ui.take_wanted_thumbs();
+    let rows: Vec<_> = requests.iter().map(|&(_, at)| at).collect();
+    assert_eq!(&rows[..6], &[500, 501, 502, 503, 504, 505]);
+    assert_eq!(&rows[6..12], &[506, 507, 508, 509, 510, 511]);
+    assert_eq!(&rows[12..], &[499, 498, 497, 496, 495, 494]);
+    ui.set_resident_thumbs(requests.into_iter().map(|(key, _)| key));
+    for start in [506, 494] {
+        m.navigation.scroll = start;
+        m.navigation.focus = start;
+        let frame = ui.draw(&m, &tracks, false);
+        assert_eq!(
+            frame
+                .iter()
+                .filter(|q| matches!(q.tex, reborn_graphics::Tex::Thumb(_)))
+                .count(),
+            6
+        );
+    }
+    let text_only = skinned(compile_test(LIST).unwrap());
+    text_only.draw(&m, &tracks, false);
+    assert!(text_only.take_wanted_thumbs().is_empty());
+}
+
 /// Y2Reborn #131: a film plays on Now Playing in every skin, as Reborn draws it: the picture on
 /// black, untinted, also in a skin with its own Now Playing layout.
 #[test]

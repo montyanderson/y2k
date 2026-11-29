@@ -9,7 +9,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
     sync::{
-        mpsc::{channel, Receiver, Sender},
+        mpsc::{channel, Receiver},
         Arc, Condvar, Mutex,
     },
 };
@@ -204,13 +204,13 @@ pub struct Worker {
     failed: HashSet<u64>,
 }
 impl Worker {
-    pub fn spawn() -> Result<Self, std::io::Error> {
+    pub fn spawn(notify: impl Fn() + Send + 'static) -> Result<Self, std::io::Error> {
         let shared = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
         let (tx, replies) = channel();
         let worker = shared.clone();
         std::thread::Builder::new()
             .name("thumbnails".into())
-            .spawn(move || run(&worker, &tx))?;
+            .spawn(move || run(&worker, |reply| tx.send(reply).map(|()| notify()).is_ok()))?;
         Ok(Self {
             shared,
             replies,
@@ -425,7 +425,7 @@ fn touch(path: &Path) {
     }
 }
 
-fn run(shared: &(Mutex<Shared>, Condvar), tx: &Sender<Reply>) {
+fn run(shared: &(Mutex<Shared>, Condvar), publish: impl Fn(Reply) -> bool) {
     let (lock, wake) = shared;
     // Counted on the first job; every job names the same cache directory.
     let mut cached = 0usize;
@@ -487,7 +487,7 @@ fn run(shared: &(Mutex<Shared>, Condvar), tx: &Sender<Reply>) {
                 decode_ms: started.elapsed().as_secs_f64() * 1000.,
                 cache_hit: false,
             };
-            if tx.send(reply).is_err() {
+            if !publish(reply) {
                 return;
             }
             continue;
@@ -539,7 +539,7 @@ fn run(shared: &(Mutex<Shared>, Condvar), tx: &Sender<Reply>) {
             decode_ms: started.elapsed().as_secs_f64() * 1000.,
             cache_hit,
         };
-        if tx.send(reply).is_err() {
+        if !publish(reply) {
             return;
         }
     }
@@ -624,18 +624,22 @@ mod tests {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
         std::fs::copy(fixtures.join("artwork.flac"), root.join("song.flac")).unwrap();
         let track = fixture_track(&root, "song.flac", 1, true);
-        let mut worker = Worker::spawn().unwrap();
+        let (ready, notified) = channel();
+        let mut worker = Worker::spawn(move || {
+            let _ = ready.send(());
+        })
+        .unwrap();
         // The player asks on every pass until it has taken the reply.
         for _ in 0..50 {
             worker.want(vec![job(&root, &track, 7)]);
             std::thread::sleep(std::time::Duration::from_millis(4));
         }
-        // Wait for publication, retaining unread accounting until the assertion below. The worker
-        // increments that count before sending, so polling it could race the channel send.
-        let first = worker
-            .replies
+        notified
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap();
+        // The input loop can take the completed reply as soon as it wakes.
+        let first = worker.replies.try_recv().unwrap();
+        assert!(notified.try_recv().is_err());
         assert_eq!(unread(&worker), 1, "one reply, not one per request");
         worker.taken(&first);
         assert!(worker.try_reply().is_none());
@@ -672,7 +676,7 @@ mod tests {
         std::fs::write(root.join("cache/thumb2-0000000000000007-1-1.t96"), b"old").unwrap();
         // And one named before the folder's covers were part of the name (9.3.17).
         std::fs::write(root.join("cache/thumb3-0000000000000007-1-1.t128"), b"old").unwrap();
-        let mut worker = Worker::spawn().unwrap();
+        let mut worker = Worker::spawn(|| {}).unwrap();
         let first = reply(&mut worker, job(&root, &track, 7));
         assert!(!root.join("cache/thumb-0000000000000007-1-1.t96").exists());
         assert!(!root.join("cache/thumb2-0000000000000007-1-1.t96").exists());
@@ -714,7 +718,7 @@ mod tests {
         std::fs::create_dir_all(root.join("cache")).unwrap();
         std::fs::write(root.join("bad.flac"), b"bad media").unwrap();
         let bad = fixture_track(&root, "bad.flac", 5, true);
-        let mut worker = Worker::spawn().unwrap();
+        let mut worker = Worker::spawn(|| {}).unwrap();
         let r = reply(&mut worker, job(&root, &bad, 9));
         assert!(r.rgba.is_none());
         worker.record_failure(9);
@@ -824,7 +828,7 @@ mod tests {
         std::fs::copy(fixtures.join("artwork.flac"), root.join("song.flac")).unwrap();
         std::fs::write(root.join("cover.png"), RED).unwrap();
         let track = fixture_track(&root, "song.flac", 1, true);
-        let mut worker = Worker::spawn().unwrap();
+        let mut worker = Worker::spawn(|| {}).unwrap();
         let folder = reply(&mut worker, job(&root, &track, 7));
         assert!(!folder.cache_hit);
         assert!(reply(&mut worker, job(&root, &track, 7)).cache_hit);

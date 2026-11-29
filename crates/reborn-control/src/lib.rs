@@ -249,6 +249,9 @@ impl Server {
         use std::os::fd::AsFd;
         self.wake.as_fd()
     }
+    pub fn wake(&self) {
+        let _ = (&self.notify).write(&[1]);
+    }
     pub fn drain_wake(&self) {
         let mut stream = &self.wake;
         let mut bytes = [0; 64];

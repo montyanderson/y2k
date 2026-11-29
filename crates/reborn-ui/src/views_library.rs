@@ -439,6 +439,8 @@ fn albums_grid(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
             c.rrect(x, y, size, size, 8., 0x00000046);
         }
     }
+    let start = first_row * 4;
+    ui.prefetch_album_covers(m, tracks, start..start + rows.len());
     if let Some(row) = ui.row_at(m, tracks, focus) {
         c.text_center(
             240.,
