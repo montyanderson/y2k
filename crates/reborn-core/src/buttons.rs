@@ -165,6 +165,7 @@ pub enum Command {
     PreviousChapter,
     SeekForward,
     SeekBack,
+    Scrub,
     Stop,
     Shuffle,
     Repeat,
@@ -189,7 +190,7 @@ pub enum Command {
 
 impl Command {
     /// What the pickers offer, in their order.
-    pub const OFFERED: [Self; 34] = [
+    pub const OFFERED: [Self; 35] = [
         Self::Select,
         Self::Back,
         Self::Home,
@@ -205,6 +206,7 @@ impl Command {
         Self::PreviousChapter,
         Self::SeekForward,
         Self::SeekBack,
+        Self::Scrub,
         Self::Stop,
         Self::Shuffle,
         Self::Repeat,
@@ -244,6 +246,7 @@ impl Command {
             Self::PreviousChapter => "Previous Chapter",
             Self::SeekForward => "Fast Forward",
             Self::SeekBack => "Rewind",
+            Self::Scrub => "Scrub Track",
             Self::Stop => "Stop",
             Self::Shuffle => "Shuffle On/Off",
             Self::Repeat => "Repeat",
@@ -285,6 +288,7 @@ impl Command {
             Self::PreviousChapter => "previous_chapter",
             Self::SeekForward => "seek_forward",
             Self::SeekBack => "seek_back",
+            Self::Scrub => "scrub",
             Self::Stop => "stop",
             Self::Shuffle => "shuffle",
             Self::Repeat => "repeat",
@@ -334,6 +338,7 @@ impl Command {
                 "In a book one chapter, however long; otherwise the next or previous song."
             }
             Self::SeekForward | Self::SeekBack => "Moves through the song; held, it keeps going.",
+            Self::Scrub => "On Now Playing, turn the wheel to choose a time in the track.",
             Self::Stop => "Stops the music.",
             Self::Shuffle => "Shuffle on or off.",
             Self::Repeat => "Off, all, this song: one step each time.",
@@ -471,7 +476,7 @@ impl Default for Layout {
         use Control::*;
         use Gesture::*;
         use Layer::*;
-        let rows: [(Layer, Control, Gesture, Command); 30] = [
+        let rows: [(Layer, Control, Gesture, Command); 31] = [
             (Menus, Select, Press, C::Select),
             (Menus, Select, Hold, C::Options),
             (Menus, Back, Press, C::Back),
@@ -486,6 +491,7 @@ impl Default for Layout {
             (Menus, WheelBack, Press, C::ScrollBack),
             (Menus, VolumeUp, Press, C::VolumeUp),
             (Menus, VolumeDown, Press, C::VolumeDown),
+            (NowPlaying, Select, Hold, C::Scrub),
             (NowPlaying, WheelForward, Press, C::VolumeUp),
             (NowPlaying, WheelBack, Press, C::VolumeDown),
             (ScreenOff, Select, Press, C::Nothing),
@@ -778,6 +784,9 @@ impl ButtonSettings {
 
     /// The layout in use: Reborn Default when the active one is gone or no longer passes the check.
     pub fn layout(&self) -> Layout {
+        if self.active == REBORN_DEFAULT {
+            return Layout::default();
+        }
         self.preset(&self.active)
             .map(|(_, layout)| layout)
             .filter(|layout| layout.check().is_ok())

@@ -165,7 +165,7 @@ fn skinned(skin: Skin) -> Ui {
 #[test]
 fn the_classic_skin_compiles_cleanly_and_fits_its_atlas() {
     let skin = classic();
-    assert_eq!(skin.name, "Classic");
+    assert_eq!(skin.name, "Classic Light");
     assert!(skin.warnings.is_empty(), "{:?}", skin.warnings);
     for key in [
         "home",
@@ -190,6 +190,20 @@ fn the_classic_skin_compiles_cleanly_and_fits_its_atlas() {
         }
         assert!(font.glyphs.contains_key(&'é') && font.glyphs.contains_key(&'…'));
     }
+}
+
+#[test]
+fn classic_prefers_local_faces_and_validates_their_paths() {
+    let mut files = classic_files();
+    files
+        .0
+        .insert("fonts/Helvetica.ttf".into(), b"invalid font".to_vec());
+    let error = compile("classic", CLASSIC, &files).unwrap_err();
+    assert!(error.contains("fonts/Helvetica.ttf"), "{error}");
+    let outside = CLASSIC.replace("fonts/Helvetica.ttf", "../Helvetica.ttf");
+    assert!(compile("classic", &outside, &files)
+        .unwrap_err()
+        .contains("inside the skin folder"));
 }
 
 #[test]
@@ -629,7 +643,8 @@ fn the_picker_lists_skins_and_selecting_one_asks_for_it() {
     assert_eq!(m.screen, Screen::Theme);
     let rows: Vec<Item> = ui.rows(&m, &tracks);
     assert_eq!(rows[0].key, "theme_set:");
-    assert_eq!(rows[0].kind, crate::RowKind::Check(true));
+    assert_eq!(rows[0].kind, crate::RowKind::Check(false));
+    assert_eq!(rows[2].kind, crate::RowKind::Check(true));
     // Reborn's own look in light colours comes next (Y2Linux #112).
     assert_eq!(rows[1].key, "theme_set:reborn-light");
     assert_eq!(rows[1].label, "Reborn Light");
@@ -1444,6 +1459,15 @@ fn a_skins_list_glides_and_smooth_scrolling_turns_it_off() {
     m.settings.smooth_scrolling = false;
     ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
     assert_eq!(highlight_y(&mut ui, &m), 110., "jumps");
+    let frame = ui.draw(&m, &tracks, false);
+    assert!(
+        !frame
+            .iter()
+            .any(|q| matches!(q.tex, reborn_graphics::Tex::Font(_))
+                && q.color & 0xff > 0
+                && q.y >= 190.),
+        "no padded row outside the list"
+    );
 }
 
 /// The shipped skins keep their focused row in a part (`row_focused`): its leading highlight glides.

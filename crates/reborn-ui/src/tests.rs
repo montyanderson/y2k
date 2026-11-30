@@ -1894,12 +1894,13 @@ fn settings_has_eight_places_and_customize_three_pages_with_pickers() {
         row(&ui, &m, "customize:buttons:layouts").secondary,
         "Reborn Default"
     );
-    // #67, #77: a switch, Off by default.
-    assert_eq!(row(&ui, &m, "wheel_click").kind, RowKind::Toggle(false));
+    assert_eq!(row(&ui, &m, "choose:wheel_click").secondary, "Always");
+    select_key(&mut ui, &mut m, "choose:wheel_click");
     assert_eq!(
-        select_key(&mut ui, &mut m, "wheel_click"),
-        Effect::SetWheelClick(reborn_core::WheelClick::On)
+        select_key(&mut ui, &mut m, "set:wheel_click:0"),
+        Effect::SetWheelClick(reborn_core::WheelClick::Off)
     );
+    ui.model_action(&mut m, Action::Back);
     // #28: Off by default.
     assert_eq!(row(&ui, &m, "choose:haptics").secondary, "Off");
     select_key(&mut ui, &mut m, "choose:haptics");
@@ -5844,7 +5845,7 @@ fn the_shown_position_runs_on_for_a_track_without_a_length() {
 }
 
 #[test]
-fn a_long_wheel_jump_glides_only_its_last_row() {
+fn a_long_wheel_jump_presents_the_new_window() {
     let ui = Ui {
         ui_motion: true,
         ..radios()
@@ -8356,64 +8357,46 @@ fn lettered_library() -> Vec<Track> {
 }
 
 #[test]
-fn fast_scrolling_steps_by_letter_and_lingers() {
-    // Y2Reborn #30: once the letter shows, each detent goes to the next or
-    // previous letter; 700 ms after the last detent rows step again.
+fn sustained_spins_pace_letter_jumps_and_allow_immediate_fine_adjustments() {
     let mut ui = radios();
     let mut m = app(Screen::Tracks);
     m.library.tracks = lettered_library();
-    ui.invalidate_catalog();
-    let tracks = m.library.tracks.clone();
     ui.model_action(&mut m, Action::WheelClockwise(1));
-    assert_eq!(m.navigation.focus, 1, "a slow detent is one row");
-    assert!(ui.fast_scroll_until.is_none());
     ui.model_action(&mut m, Action::WheelClockwise(2));
-    assert_eq!(
-        m.navigation.focus, 3,
-        "quick: rows, no letter (Y2Linux #64)"
-    );
+    assert_eq!(m.navigation.focus, 3);
     assert!(ui.fast_scroll_until.is_none());
-    // A real spin (3 steps) shows it; 4 steps was out of reach (#64, 9.2.2).
     ui.model_action(&mut m, Action::WheelClockwise(3));
-    assert_eq!(m.navigation.focus, 6, "spin: rows, and the letter shows");
-    assert!(ui.fast_scroll_until.is_some());
-    assert_eq!(ui.row_letter(&m, &tracks, 6), Some('A'));
-    // Letter mode: one letter per detent, slow or fast.
-    ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(
-        m.navigation.focus, 12,
-        "B (Play All and Shuffle All above the songs)"
+        (m.navigation.focus, m.navigation.scroll),
+        (12, 12),
+        "B at the top"
     );
-    // Reborn #91: a letter's first row is at the top, forwards as backwards.
-    assert_eq!(m.navigation.scroll, 12, "B at the top");
+    for _ in 0..2 {
+        ui.model_action(&mut m, Action::WheelClockwise(4));
+        assert_eq!(
+            m.navigation.focus, 12,
+            "B stays readable during a sustained spin"
+        );
+    }
     ui.model_action(&mut m, Action::WheelClockwise(4));
     assert_eq!(m.navigation.focus, 22, "C");
-    assert_eq!(m.navigation.scroll, 22, "C at the top");
-    // Turning back stays by letter: the letter before.
     ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(m.navigation.focus, 12, "back to B");
-    assert_eq!(m.navigation.scroll, 12, "B at the top");
-    // From inside a letter, back goes to its first row, then the one before.
-    m.navigation.focus = 17;
-    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(m.navigation.focus, 12);
-    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(m.navigation.focus, 2, "A");
-    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(m.navigation.focus, 0, "Play All, above the letters");
-    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(m.navigation.focus, 0, "stays at the top");
-    // After the last letter: its last row, where the list stops.
-    m.navigation.focus = 54;
+    assert_eq!(
+        m.navigation.focus, 21,
+        "reverse by one row while the letter is visible"
+    );
+    assert!(ui.fast_scroll_until.is_some());
+    ui.model_action(&mut m, Action::WheelClockwise(3));
     ui.model_action(&mut m, Action::WheelClockwise(1));
-    assert_eq!(m.navigation.focus, 61, "no letter after F");
-    ui.model_action(&mut m, Action::WheelClockwise(1));
-    assert_eq!(m.navigation.focus, 61);
-    // Each detent kept the letter up; once it lingered out, rows again.
-    assert!(ui.fast_scroll_until.unwrap() > Instant::now());
-    ui.fast_scroll_until = Some(Instant::now() - Duration::from_millis(1));
-    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(m.navigation.focus, 60, "one row after the linger");
+    assert_eq!(m.navigation.focus, 23, "slowing also steps by row");
+    for _ in 0..3 {
+        ui.model_action(&mut m, Action::WheelClockwise(3));
+    }
+    assert_eq!(m.navigation.focus, 32, "D");
+    for _ in 0..3 {
+        ui.model_action(&mut m, Action::WheelCounterClockwise(3));
+    }
+    assert_eq!((m.navigation.focus, m.navigation.scroll), (22, 22), "C");
 }
 
 #[test]
@@ -8427,7 +8410,7 @@ fn lists_without_letters_keep_their_row_steps() {
     let tracks = m.library.tracks.clone();
     ui.model_action(&mut m, Action::WheelClockwise(4));
     assert_eq!(m.navigation.focus, 4);
-    assert!(ui.fast_scroll_until.is_some());
+    assert!(ui.fast_scroll_until.is_none());
     assert_eq!(ui.row_letter(&m, &tracks, 4), None);
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(m.navigation.focus, 5, "a row, not a letter");
@@ -9120,4 +9103,65 @@ fn battery_saver_is_a_picker_of_display() {
     m.platform.battery.cable = false;
     let page = crate::pages::page(&ui, &m, &m.library.tracks.clone());
     assert_eq!(page.rows[2].secondary, "On now");
+}
+
+#[test]
+fn centre_hold_previews_a_bounded_position_and_seeks_once() {
+    use reborn_core::buttons::{Command, Control, Gesture, Layer};
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    m.playback = PlaybackState::Playing;
+    m.position_ms = 23_000;
+    let hold =
+        m.settings
+            .buttons
+            .layout()
+            .resolve(Layer::NowPlaying, Control::Select, Gesture::Hold);
+    assert_eq!(hold, Command::Scrub);
+    let open = Action::Command(hold);
+    assert_eq!(ui.model_action(&mut m, open), Effect::None);
+    assert!(ui.button_context(&m).protected);
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(1)),
+        Effect::None
+    );
+    assert_eq!(m.position_ms, 23_000);
+    m.position_ms = 25_000;
+    let text = drawn_text(&ui.draw(&m, &[], false));
+    assert!(text.contains("0:24 / 3:20"), "{text}");
+    assert_eq!(
+        ui.model_action(&mut m, Action::Select),
+        Effect::SeekTo(24_000)
+    );
+    assert!(!ui.button_context(&m).protected);
+    m.playback = PlaybackState::Paused;
+    for (start, action, target) in [
+        (700, Action::WheelCounterClockwise(1), 0),
+        (199_000, Action::WheelClockwise(4), 199_999),
+    ] {
+        m.position_ms = start;
+        ui.model_action(&mut m, open);
+        ui.model_action(&mut m, action);
+        assert_eq!(
+            ui.model_action(&mut m, Action::Select),
+            Effect::SeekTo(target)
+        );
+        assert_eq!(m.playback, PlaybackState::Paused);
+    }
+    ui.model_action(&mut m, open);
+    ui.model_action(&mut m, Action::WheelCounterClockwise(3));
+    assert_eq!(ui.model_action(&mut m, Action::Back), Effect::None);
+    assert_eq!(m.screen, Screen::NowPlaying);
+    assert!(!ui.scrubbing(&m));
+    ui.model_action(&mut m, open);
+    ui.model_action(&mut m, Action::WheelCounterClockwise(3));
+    m.step(1);
+    ui.observe(&m);
+    assert!(!ui.scrubbing(&m));
+    assert_eq!(ui.model_action(&mut m, Action::Select), Effect::None);
+    assert_eq!(m.navigation.modal, Some(Modal::ContextMenu));
+    m.navigation.modal = None;
+    m.queue[m.queue_position].duration_ms = 0;
+    ui.model_action(&mut m, open);
+    assert_eq!(m.navigation.modal, Some(Modal::ContextMenu));
 }

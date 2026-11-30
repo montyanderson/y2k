@@ -456,6 +456,10 @@ impl Ui {
         let clock = self.clock(m);
         let ticked = clock != self.clock_shown && !m.screen_off;
         self.clock_shown = clock;
+        let closed_scrub = self.scrub.is_some() && !self.scrubbing(m);
+        if closed_scrub {
+            self.scrub = None;
+        }
         before
             != (
                 self.usb_state,
@@ -465,6 +469,7 @@ impl Ui {
             )
             || self.spinning
             || ticked
+            || closed_scrub
     }
 
     /// The status-bar clock in the chosen zone, once the system time is set.

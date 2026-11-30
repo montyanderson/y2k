@@ -1,6 +1,6 @@
 {
  "format": 1,
- "name": "Classic",
+ "name": "Classic Light",
  "author": "Reborn",
  "version": "1.2",
  "description": "Silver title bars, blue menu selections and split-screen artwork in the style of the click-wheel iPod classic.",
@@ -32,27 +32,33 @@
  "fonts": {
   "menu": {
    "file": "fonts/OpenSans-Bold.ttf",
-   "size": 21
+   "size": 22,
+   "preferred_file": "fonts/Helvetica-Bold.ttf"
   },
   "title": {
    "file": "fonts/OpenSans-Bold.ttf",
-   "size": 18
+   "size": 19,
+   "preferred_file": "fonts/Helvetica-Bold.ttf"
   },
   "big": {
    "file": "fonts/OpenSans-Bold.ttf",
-   "size": 23
+   "size": 23,
+   "preferred_file": "fonts/Helvetica-Bold.ttf"
   },
   "detail": {
    "file": "fonts/OpenSans-SemiBold.ttf",
-   "size": 18
+   "size": 19,
+   "preferred_file": "fonts/Helvetica-Bold.ttf"
   },
   "body": {
    "file": "fonts/OpenSans-Regular.ttf",
-   "size": 15
+   "size": 16,
+   "preferred_file": "fonts/Helvetica.ttf"
   },
   "small": {
    "file": "fonts/OpenSans-SemiBold.ttf",
-   "size": 13
+   "size": 14,
+   "preferred_file": "fonts/Helvetica.ttf"
   }
  },
  "images": {

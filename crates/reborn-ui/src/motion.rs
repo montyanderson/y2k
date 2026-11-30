@@ -184,9 +184,10 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                     _ => unreachable!(),
                 };
                 let mut v = ease(&key, None, target, CALM, 0.3);
-                // A long jump (fast wheel) glides only its last row.
-                if (target - v).abs() > 2. * row_h {
-                    v = target - (target - v).signum() * row_h;
+                // Only one extra row exists at each edge. A faster spin presents the
+                // new window together instead of exposing gaps between drawn rows.
+                if (target - v).abs() > row_h {
+                    v = target;
                     ui.motion.reset(&key, v);
                 }
                 let dy = target - v;

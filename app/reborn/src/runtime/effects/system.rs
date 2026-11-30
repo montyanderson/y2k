@@ -136,8 +136,17 @@ impl Runtime {
         self.follow_output_eq();
         self.follow_battery_saver(saver);
         self.configure_wired();
-        if self.ui.skin.is_some() {
-            let _ = self.apply_theme("", false);
+        let theme = self.model.settings.theme.clone();
+        if let Err(e) = self.apply_theme(&theme, false) {
+            self.apply_theme("", false)?;
+            self.log.emit(
+                Level::Warn,
+                "ui",
+                "skin_unavailable",
+                &e,
+                None,
+                json!({"skin": theme}),
+            );
         }
         if !self.headless && self.model.platform.brightness_available {
             let _ = power::set_brightness(self.model.effective_brightness());

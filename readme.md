@@ -21,7 +21,8 @@ skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's
 - Artists, albums, songs, genres and folders from Internal Storage and the SD card; albums as **Cover Flow** or a
   grid; covers from the album folder (`cover.jpg`, `folder.jpg`, …) or from the file.
 - Fast scrolling: turn the wheel quickly and long lists move several rows at a time; spin it and they jump letter
-  by letter.
+  by letter. Slow down or reverse for fine control.
+- On Now Playing, hold Centre to scrub. Turn the wheel to preview a time, press Centre to seek, or Back to cancel.
 - **Search** with results while you type, across artists, albums, songs and playlists, with See All per section.
 - **Up Next**: Play Next and Add to Queue for songs, albums, artists, genres and folders; move or remove songs; the
   songs you heard before stay in the list.
@@ -115,6 +116,15 @@ D-Bus, SQLite, libdrm, GBM, EGL and GLES v2. Code follows Y2Linux's
 cargo fmt --all -- --check
 cargo test --workspace --locked --offline
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+```
+
+Classic Light is the default skin. For a personal build with Helvetica, run the following on a Mac
+with Python and fontTools before copying the skins into the image. The script also accepts a path to
+a Helvetica TTC. The two extracted faces stay in the local checkout. Builds without them use the
+bundled Open Sans faces. Existing sessions keep their saved skin and wheel-click settings.
+
+```sh
+python3 tools/assets/extract_classic_helvetica.py
 ```
 
 UI previews render the production drawing code on the host with sample data:

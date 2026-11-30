@@ -1162,7 +1162,8 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             scroll,
         } => {
             // Rows glide (#114): one more on each side to slide in, and the highlight on its own.
-            let glide = s.ui.ui_motion && *source != ListSource::Facts;
+            let glide =
+                s.ui.ui_motion && s.m.settings.smooth_scrolling && *source != ListSource::Facts;
             let ((items, count, focus, start), from) = s.padded(*source, *rows, usize::from(glide));
             let b = at(*b, ox, oy);
             let list_start = c.draw.len();

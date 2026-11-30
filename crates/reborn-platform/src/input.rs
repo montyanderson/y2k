@@ -66,18 +66,19 @@ impl WheelCadence {
         } else {
             (self.interval_us * 3 + gap) / 4
         };
-        Some(self.steps())
+        Some(self.steps(gap))
     }
     fn restart(&mut self) -> u8 {
         self.streak = 1;
         self.interval_us = 0;
         1
     }
-    fn steps(&self) -> u8 {
+    fn steps(&self, gap: u64) -> u8 {
         if self.streak < WHEEL_ACCELERATION_AFTER {
             return 1;
         }
-        match self.interval_us {
+        // A slowing hand gets precision back on this detent.
+        match self.interval_us.max(gap) {
             0..=45_000 if self.streak >= 10 => 4,
             0..=70_000 if self.streak >= 6 => 3,
             0..=110_000 => 2,
@@ -1586,6 +1587,16 @@ mod tests {
             detent(&mut input, KEY_UP, 11_600),
             Some(NormalizedInput::WheelCounterClockwise(1))
         );
+    }
+
+    #[test]
+    fn easing_off_a_fast_spin_restores_fine_control_on_the_first_slow_detent() {
+        let mut cadence = WheelCadence::default();
+        for i in 0..10 {
+            cadence.detent(true, i * 40_000);
+        }
+        assert_eq!(cadence.detent(true, 400_000), Some(4));
+        assert_eq!(cadence.detent(true, 550_000), Some(1));
     }
 
     #[test]

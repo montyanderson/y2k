@@ -38,6 +38,7 @@ mod drawing;
 mod navigation;
 mod rows;
 mod screens;
+mod scrub;
 mod search;
 mod search_flow;
 mod selects;
@@ -514,12 +515,15 @@ pub struct Ui {
     /// The last volume change came from the wheel, not the volume buttons (skins' `volume_wheel`,
     /// Y2Reborn #143).
     pub volume_wheel: bool,
+    scrub: Option<scrub::Scrub>,
     /// The skin's last frame showed a sprite sheet, so the next one differs (Y2Reborn #141).
     pub(crate) skin_animated: std::cell::Cell<bool>,
     /// When the Power button reached the turn-off hold.
     pub power_hold: Option<Instant>,
     /// Fast list scrolling shows the current letter until this moment.
     pub fast_scroll_until: Option<Instant>,
+    /// Signed detents remaining before the next jump in a sustained alphabetic spin.
+    letter_detents: i32,
     /// The last wheel or arrow step in a list, even one held at its end: a
     /// long list wraps around only after the wheel rested there (`WRAP_REST`).
     last_step: Option<Instant>,
@@ -655,8 +659,7 @@ pub enum Alert {
 
 /// Library lists at least this long may use cadence-based wheel acceleration.
 const ACCELERATED_LIST_MINIMUM: usize = 40;
-/// The fast-scroll letter stays this long after the last detent; while it
-/// shows, the wheel steps by letter (#30).
+/// Time the current letter stays visible after the spin slows.
 const FAST_SCROLL_LINGER: Duration = Duration::from_millis(700);
 /// A list longer than this that reaches an end stops there; one more step
 /// after the wheel rested this long continues at the other end, so a fast

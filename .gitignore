@@ -3,3 +3,5 @@
 /.cache/
 *.tmp
 __pycache__/
+/skins/classic/fonts/Helvetica.ttf
+/skins/classic/fonts/Helvetica-Bold.ttf

@@ -373,30 +373,20 @@ fn song_list(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
     if count > visible {
         components::scroll_rail(c, 44., 286., scroll, count, visible, accent);
     }
-    if m.screen == Screen::Tracks || m.screen == Screen::Artists {
-        letter_bubble(c, ui, m, tracks, focus);
-    }
 }
 
-/// The large letter shown while a long list is scrolling fast; while it
-/// shows, the wheel steps by letter (#30).
-pub(crate) fn letter_bubble(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], focus: usize) {
+/// The letter at the focused row during and just after a fast spin, in every skin.
+pub(crate) fn letter_bubble(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
     if ui
         .fast_scroll_until
         .is_none_or(|t| t <= std::time::Instant::now())
     {
         return;
     }
-    // The letter the list is ordered by (Albums by artist: the artist's,
-    // #56); a list in another order shows its row's first letter.
-    let letter = match ui.row_letter(m, tracks, focus) {
-        Some(letter) => letter,
-        None => match ui.row_at(m, tracks, focus) {
-            Some(row) => crate::initial(&row.label, m.screen),
-            None => return,
-        },
-    }
-    .to_string();
+    let Some(letter) = ui.row_letter(m, tracks, m.navigation.focus) else {
+        return;
+    };
+    let letter = letter.to_string();
     let accent = ui.accent();
     c.rrect(206., 150., 68., 64., 18., 0x0E1014F5);
     c.rrect_outline(206., 150., 68., 64., 18., 1., alpha(accent, 170));
@@ -465,7 +455,6 @@ fn albums_grid(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
             color::DIM,
         );
     }
-    letter_bubble(c, ui, m, tracks, focus);
 }
 
 /// "9 songs · 38 min" for the album with filter `key`; an album shorter than
@@ -880,7 +869,6 @@ fn folder_list(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
     if count > visible {
         components::scroll_rail(c, 44., 250., scroll, count, visible, accent);
     }
-    letter_bubble(c, ui, m, tracks, focus);
 }
 
 // --------------------------------------------------------------- empty states

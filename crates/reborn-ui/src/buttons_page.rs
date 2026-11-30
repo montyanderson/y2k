@@ -411,7 +411,8 @@ impl Ui {
             } else {
                 Layer::Menus
             },
-            protected: button_page
+            protected: self.scrubbing(m)
+                || button_page
                 || keyboard
                 || self.pairing.is_some()
                 || self.alert.is_some()
@@ -474,6 +475,10 @@ impl Ui {
                 let mut settings = m.settings.buttons.clone();
                 settings.active = REBORN_DEFAULT.into();
                 Effect::SetButtons(Box::new(settings))
+            }
+            Command::Scrub => {
+                self.start_scrub(m, tracks);
+                Effect::None
             }
             Command::Stop => Effect::StopPlayback,
             // Y2Reborn #177: a chapter in a book, a song elsewhere.

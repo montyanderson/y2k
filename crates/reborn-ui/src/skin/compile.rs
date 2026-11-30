@@ -53,6 +53,7 @@ struct Manifest {
 #[serde(deny_unknown_fields)]
 struct FontSpec {
     file: String,
+    preferred_file: Option<String>,
     size: f32,
     /// "latin" (default) or "ascii": only printable ASCII, for large display
     /// sizes; anything else falls back to Reborn's font.
@@ -1049,16 +1050,35 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
                 spec.file
             ));
         }
-        let data = files
-            .read(&spec.file, FONT_FILE_MAX)
-            .map_err(|e| format!("{at}: \"{}\" {e}", spec.file))?;
+        let preferred = match spec.preferred_file.as_deref() {
+            Some(path) if !relative_name(path) => {
+                return Err(format!(
+                    "{at}: {path} must be a path inside the skin folder"
+                ));
+            }
+            Some(path) => match files.read(path, FONT_FILE_MAX) {
+                Ok(data) => Some((path, data)),
+                Err(e) if e == "is missing" => None,
+                Err(e) => return Err(format!("{at}: {path} {e}")),
+            },
+            None => None,
+        };
+        let (path, data) = match preferred {
+            Some(font) => font,
+            None => (
+                spec.file.as_str(),
+                files
+                    .read(&spec.file, FONT_FILE_MAX)
+                    .map_err(|e| format!("{at}: {} {e}", spec.file))?,
+            ),
+        };
         let ascii = match spec.charset.as_deref() {
             None | Some("latin") => false,
             Some("ascii") => true,
             Some(other) => return Err(format!("{at}: charset \"{other}\" is latin or ascii")),
         };
         let font = atlas::rasterise(&mut atlas, &data, spec.size.round(), ascii)
-            .map_err(|e| format!("{at}: \"{}\" {e}", spec.file))?;
+            .map_err(|e| format!("{at}: {path} {e}"))?;
         font_index.insert(name.clone(), fonts.len());
         fonts.push(font);
         sources.push((!ascii).then_some(data));

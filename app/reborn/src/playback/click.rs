@@ -1,6 +1,4 @@
-//! The wheel click (#67, #77): a few milliseconds of tick on the wired output while no music plays,
-//! in the paused stream or a sink kept (or opened) for it: the click plays over silence, and the
-//! stream stops again.
+//! The short wheel tick mixed into the wired output.
 use crate::volume::{decode, encode};
 use reborn_core::PcmFormat;
 use std::{f64::consts::PI, time::Duration};
@@ -51,6 +49,9 @@ impl Click {
             self.rate = rate;
         }
         self.at = Some(0);
+    }
+    pub(super) fn sounding(&self) -> bool {
+        self.at.is_some()
     }
     pub(super) fn stop(&mut self) {
         self.at = None;

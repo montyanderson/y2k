@@ -56,6 +56,7 @@ pub fn draw(ui: &Ui, m: &AppModel, tracks: &[Track], has_art: bool) -> Vec<Quad>
     // The keyboard covers the whole screen: the screen under it is not drawn.
     if ui.keyboard.is_none() {
         native_screen(&mut c, ui, m, tracks, has_art, interactive);
+        views_library::letter_bubble(&mut c, ui, m, tracks);
     }
     overlays(&mut c, ui, m, tracks);
     crate::motion::apply(ui, m, &mut c);
@@ -334,6 +335,7 @@ fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) 
             }
         }
     }
+    views_library::letter_bubble(&mut c, ui, m, tracks);
     skinned_overlays(&mut c, ui, skin, m, tracks, keys);
     // Only the skin's own lists move (#114): Reborn's drawing under a skin keeps still as before.
     c.moving.retain(|mark| match mark {
@@ -437,6 +439,7 @@ fn skinned_overlays(
     } else if m.navigation.modal.is_none() {
         let at = c.draw.len();
         ui.draw_folding(c);
+        ui.draw_scrub(c, m);
         skin::remap(c, at, &skin.palette, ui.cover_accent());
     }
     if ui.alert.is_none()
@@ -601,6 +604,7 @@ fn overlays(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
         modal(c, ui, m, tracks);
     } else {
         ui.draw_folding(c);
+        ui.draw_scrub(c, m);
     }
     if matches!(
         m.platform.battery.level,

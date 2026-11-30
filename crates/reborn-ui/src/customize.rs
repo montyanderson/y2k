@@ -30,8 +30,12 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
         Some(ButtonPage::Main) => {
             let mut page = ui.button_page(m, ButtonPage::Main);
             page.rows.extend([
-                row("Wheel Click", "wheel_click", "")
-                    .with_kind(RowKind::Toggle(m.settings.wheel_click == WheelClick::On)),
+                row(
+                    "Wheel Click",
+                    "choose:wheel_click",
+                    current(m, "wheel_click"),
+                )
+                .with_kind(RowKind::Chevron),
                 row("Haptics", "choose:haptics", current(m, "haptics")).with_kind(RowKind::Chevron),
             ]);
             let focused = page.rows.get(m.navigation.focus).map(|r| r.key.as_str());
@@ -125,7 +129,7 @@ fn hint(key: &str) -> Option<&'static str> {
         "smooth_scrolling" => "Lists glide from row to row, in skins too. Off: they jump.",
         "audiobook_series" => "A series as one row that opens its books, in series order.",
         "fm_radio" => "Whether Radio shows FM. Turn it off on a player that receives no FM.",
-        "wheel_click" => "A soft tick on each wheel step while no music plays.",
+        "choose:wheel_click" => "A soft tick through the speaker or wired headphones.",
         "choose:haptics" => "A short buzz on each button press.",
         _ => return None,
     })
@@ -219,6 +223,26 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
                     s.artist_albums == v,
                     Effect::SetArtistAlbums(v),
                 )
+            })
+            .into(),
+        ),
+        "wheel_click" => (
+            "Wheel Click",
+            [
+                (WheelClick::Off, "Off", "Turn the wheel silently."),
+                (
+                    WheelClick::WhenPaused,
+                    "When Paused",
+                    "Click while the music is paused or stopped.",
+                ),
+                (
+                    WheelClick::Always,
+                    "Always",
+                    "Click while browsing, including during playback.",
+                ),
+            ]
+            .map(|(v, name, meaning)| {
+                choice(name, meaning, s.wheel_click == v, Effect::SetWheelClick(v))
             })
             .into(),
         ),

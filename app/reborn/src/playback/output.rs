@@ -339,9 +339,8 @@ impl SinkWorker {
         }
         if st.sink.is_none() {
             self.click_while_idle(st);
-        } else {
-            // The wheel clicks only while no music plays (#77).
-            self.sink_click.store(false, Ordering::Relaxed);
+        } else if self.take_click(st.wired()) {
+            st.click.start(st.rate);
         }
         ControlFlow::Continue(())
     }
@@ -455,10 +454,21 @@ impl SinkWorker {
             st.gain.hardware_volume(s.applies_volume(), volume);
             st.gain.target(volume);
             st.gain.balance(self.sink_balance.load(Ordering::Relaxed));
-            let scaled = st.gain.render(&block.data[*offset..end], block.format);
+            let data = &block.data[*offset..end];
+            // Mix before the volume ramp so mute, balance and fade-in apply to the click too.
+            let mut mixed;
+            let samples = if st.click.sounding() {
+                mixed = data.to_vec();
+                st.click.mix(&mut mixed, block.format, 1.0);
+                mixed.as_slice()
+            } else {
+                data
+            };
+            let scaled = st.gain.render(samples, block.format);
             match s.write(&scaled) {
                 Ok(n) => {
                     st.gain.advance(n);
+                    st.click.advance(n);
                     if n > 0 {
                         let written = *offset + n * frame_bytes;
                         self.meter.measure(
@@ -683,10 +693,11 @@ impl SinkWorker {
     /// A click's volume: the live one (the sink's ramp is not kept up while no music plays); unity
     /// where the DAC applies the volume.
     fn click_gain(&self, sink: &dyn AudioSink) -> f64 {
-        if sink.applies_volume() {
+        let volume = self.sink_volume.load(Ordering::Relaxed);
+        if volume > 0 && sink.applies_volume() {
             1.0
         } else {
-            reborn_core::volume_gain(self.sink_volume.load(Ordering::Relaxed))
+            reborn_core::volume_gain(volume)
         }
     }
 

@@ -2009,9 +2009,9 @@ fn played_with(name: &str, during: impl FnOnce(&mut Playback, &ClickDevice)) -> 
 }
 
 /// #67, #77: clicks while paused play over silence and the music goes on where it paused; a click
-/// asked for while the music plays is not mixed into it.
+/// requested during playback occupies only the short tick inside the original stream.
 #[test]
-fn wheel_clicks_sound_while_paused_and_never_over_the_music() {
+fn wheel_clicks_sound_while_paused_and_mix_into_playing_music() {
     let plain = played_with("plain", |_, _| {});
     assert!(plain.len() > 40_000, "{}", plain.len());
     let playing = played_with("playing", |p, _| {
@@ -2020,7 +2020,12 @@ fn wheel_clicks_sound_while_paused_and_never_over_the_music() {
             thread::sleep(Duration::from_millis(40));
         }
     });
-    assert_eq!(playing, plain, "the music as it is");
+    assert_eq!(playing.len(), plain.len(), "the music keeps its timing");
+    let changed = playing.iter().zip(&plain).filter(|(a, b)| a != b).count();
+    assert!(
+        (1..=3 * 192).contains(&changed),
+        "{changed} changed samples"
+    );
     let paused = played_with("paused", |p, device| {
         p.hold(true);
         while device.pauses.lock().unwrap().is_empty() {

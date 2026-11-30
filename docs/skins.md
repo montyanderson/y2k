@@ -465,7 +465,8 @@ cannot be a palette name.
 ### Fonts
 
 Your fonts: `"name": { "file": "fonts/….ttf", "size": 17 }` (TrueType or OpenType, size 8 to 72 pixels, at most
-8 fonts of 8 MB each). Each covers Latin letters with accents. Cyrillic, then Greek, then the further Latin
+8 fonts of 8 MB each). A font may also name a `preferred_file` in the skin folder. Reborn uses it when
+available and otherwise loads `file`. Classic Light uses this for locally extracted Helvetica. Each covers Latin letters with accents. Cyrillic, then Greek, then the further Latin
 letters (Vietnamese) come from your font too when it has them and the texture still has room once all pictures and
 fonts are in; each goes in whole or not at all, so a word never mixes two fonts. Characters a font lacks (Chinese,
 Japanese, Korean, symbols, emoji, emoji sequences such as flags) come from Reborn's fonts. `"charset": "ascii"` keeps only plain ASCII, which saves room for very large sizes.

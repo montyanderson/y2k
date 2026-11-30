@@ -94,6 +94,7 @@ impl Runtime {
         if matches!(
             e,
             Effect::None
+                | Effect::SeekTo(_)
                 | Effect::Platform(_)
                 | Effect::WifiPower
                 | Effect::WifiScan
@@ -185,6 +186,7 @@ impl Runtime {
             // A live station has nothing to seek in.
             Effect::Seek(_) if self.model.current().is_some_and(Track::is_radio) => {}
             Effect::Seek(delta) => self.seek_by(delta),
+            Effect::SeekTo(target) => self.seek_to(target),
             Effect::AdjustVolume(delta) => self.on_adjust_volume(delta)?,
             Effect::ScanLibrary => self.on_scan_library()?,
             Effect::WifiPower => self

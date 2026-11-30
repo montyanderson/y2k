@@ -99,10 +99,11 @@ fn haptics_tick_for_presses_and_held_seek_steps_only() {
 #[test]
 fn wheel_steps_click_when_on_and_the_music_is_not_playing() {
     let step = NormalizedInput::WheelCounterClockwise(1);
-    assert!(wheel_clicks(true, step, WheelClick::On, false));
-    assert!(!wheel_clicks(true, step, WheelClick::On, true));
+    assert!(wheel_clicks(true, step, WheelClick::WhenPaused, false));
+    assert!(!wheel_clicks(true, step, WheelClick::WhenPaused, true));
     assert!(!wheel_clicks(true, step, WheelClick::Off, false));
-    assert!(!wheel_clicks(false, step, WheelClick::On, false));
+    assert!(!wheel_clicks(false, step, WheelClick::WhenPaused, false));
+    assert!(wheel_clicks(true, step, WheelClick::Always, true));
     let press = NormalizedInput::Press(PhysicalControl::Select);
-    assert!(!wheel_clicks(true, press, WheelClick::On, false));
+    assert!(!wheel_clicks(true, press, WheelClick::WhenPaused, false));
 }

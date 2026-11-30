@@ -10,6 +10,16 @@ const LETTER_SCROLL_STEPS: i32 = 3;
 
 impl Ui {
     pub fn action(&mut self, m: &mut AppModel, tracks: &[Track], action: Action) -> Effect {
+        if let Some(effect) = self.scrub_action(m, action) {
+            return effect;
+        }
+        if !matches!(
+            action,
+            Action::WheelClockwise(_) | Action::WheelCounterClockwise(_)
+        ) {
+            self.letter_detents = 0;
+            self.fast_scroll_until = None;
+        }
         if let Action::Command(command) = action {
             let effect = self.run_command(m, tracks, command);
             if matches!(effect, Effect::AdjustVolume(_)) {
@@ -309,32 +319,41 @@ impl Ui {
             && (Self::is_catalog(m.screen)
                 || matches!(m.screen, Screen::TimeZone | Screen::Audiobooks))
             && self.row_count(m, tracks) >= ACCELERATED_LIST_MINIMUM;
-        let now = Instant::now();
-        // #30: while the letter shows, each detent goes to the next or the
-        // previous letter, and the letter stays `FAST_SCROLL_LINGER` after
-        // the last one: turning back after overshooting stays by letter.
-        let lettered = accelerate && self.fast_scroll_until.is_some_and(|until| now < until);
-        if let Some(target) = lettered
-            .then(|| self.letter_step(m, tracks, direction > 0))
-            .flatten()
-        {
-            self.fast_scroll_until = Some(now + FAST_SCROLL_LINGER);
-            // At an end one row at a time: a rested wheel wraps as always.
-            let jump = target as i32 - m.navigation.focus as i32;
-            self.move_focus(m, tracks, if jump == 0 { direction } else { jump });
-            if jump != 0 {
-                // Reborn #91: the letter's first row at the top, whichever way the wheel turned.
-                let rows = self.row_count(m, tracks);
-                let last_top = rows.saturating_sub(self.visible_count(m, tracks));
-                m.navigation.scroll = m.navigation.focus.min(last_top);
-            }
-            return Effect::None;
+        if accelerate && suggested.abs() >= LETTER_SCROLL_STEPS && Self::lettered(m) {
+            self.spin_by_letter(m, tracks, suggested);
+        } else {
+            self.letter_detents = 0;
+            self.move_focus(m, tracks, if accelerate { suggested } else { direction });
         }
-        if accelerate && suggested.abs() >= LETTER_SCROLL_STEPS {
-            self.fast_scroll_until = Some(now + FAST_SCROLL_LINGER);
-        }
-        self.move_focus(m, tracks, if accelerate { suggested } else { direction });
         Effect::None
+    }
+
+    fn spin_by_letter(&mut self, m: &mut AppModel, tracks: &[Track], suggested: i32) {
+        let direction = suggested.signum();
+        let now = Instant::now();
+        self.last_step = Some(now);
+        let continuing = self.fast_scroll_until.is_some_and(|until| now < until);
+        self.fast_scroll_until = Some(now + FAST_SCROLL_LINGER);
+        // Show the next letter as soon as the spin qualifies, then one per three detents.
+        if continuing && self.letter_detents.signum() == direction {
+            self.letter_detents -= direction;
+            return;
+        }
+        let Some(target) = self.letter_step(m, tracks, direction > 0) else {
+            // Play All and Shuffle All at the head of Songs have no letter.
+            self.letter_detents = 0;
+            self.move_focus(m, tracks, suggested);
+            return;
+        };
+        self.letter_detents = 2 * direction;
+        let jump = target as i32 - m.navigation.focus as i32;
+        if jump != 0 {
+            self.move_focus(m, tracks, jump);
+            let last_top = self
+                .row_count(m, tracks)
+                .saturating_sub(self.visible_count(m, tracks));
+            m.navigation.scroll = m.navigation.focus.min(last_top);
+        }
     }
 
     /// Where a letter jump from the focused row lands (#30), in a list that

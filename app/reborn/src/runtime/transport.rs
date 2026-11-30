@@ -178,14 +178,13 @@ impl Runtime {
     /// playback restarts once at the target after the last step
     /// (`apply_seek`); while paused, the next Play starts there.
     pub(crate) fn seek_by(&mut self, delta: i64) {
-        let Some(length) = self.model.current().map(|t| t.duration_ms) else {
+        self.seek_to(self.model.position_ms.saturating_add_signed(delta));
+    }
+    pub(crate) fn seek_to(&mut self, target: u64) {
+        let Some(track) = self.model.current().filter(|t| !t.is_radio()) else {
             return;
         };
-        self.model.position_ms = self
-            .model
-            .position_ms
-            .saturating_add_signed(delta)
-            .min(length.saturating_sub(1));
+        self.model.position_ms = target.min(track.duration_ms.saturating_sub(1));
         if matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
@@ -491,7 +490,7 @@ impl Runtime {
             self.lost_peer = None;
         }
     }
-    /// A wheel click while no music plays (#67, #77): in the paused stream when it is on the
+    /// A playing stream mixes its own click. While paused, click in the held stream on the
     /// output the jack calls for, else in a headphone or speaker sink the sink thread keeps (or
     /// opens) for clicks. Bluetooth never clicks; neither does an empty jack with the speaker off.
     pub(crate) fn wheel_click(&mut self) {
@@ -499,6 +498,13 @@ impl Runtime {
         if !matches!(self.model.output, AudioOutput::Wired)
             || !(speaker || self.headphones == Some(true))
         {
+            return;
+        }
+        if matches!(
+            self.model.playback,
+            PlaybackState::Playing | PlaybackState::Buffering
+        ) {
+            self.playback.click(None);
             return;
         }
         if self.playback.is_held() && self.model.speaker_active != speaker {
