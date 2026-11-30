@@ -262,7 +262,22 @@ pub fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::SettingsSystem => system(ui, m),
         Screen::Battery => battery(m),
         Screen::Sleep => sleep(m),
-        Screen::Storage => storage(m),
+        Screen::Storage if m.navigation.filter == "usage" => Page::default(),
+        Screen::Storage => {
+            let mut page = storage(m);
+            if ui
+                .skin
+                .as_ref()
+                .is_some_and(|s| s.layout(crate::skin::STORAGE_USAGE_LAYOUT).is_some())
+            {
+                page.rows.insert(
+                    0,
+                    row("Storage Usage", crate::skin::STORAGE_USAGE_LAYOUT, "")
+                        .with_kind(RowKind::Chevron),
+                );
+            }
+            page
+        }
         Screen::Update if m.navigation.filter == SOFTWARE_UPDATE => update_status(ui, m),
         Screen::Update => system_menu(ui, m),
         Screen::About => Page::default()

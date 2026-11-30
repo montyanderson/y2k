@@ -740,7 +740,7 @@ impl MediaFile {
             })
             .collect())
     }
-    /// The embedded cover, centre-cropped to a `side` x `side` RGBA square.
+    /// The embedded cover, fitted inside a `side` x `side` RGBA square.
     pub fn artwork(&mut self, side: u32) -> Result<Vec<u8>, String> {
         let side = art_side(side)?;
         let mut pixels = vec![0; side * side * 4];
@@ -898,7 +898,7 @@ impl Decoder {
             Ok(())
         }
     }
-    /// The embedded cover, centre-cropped to a `side` x `side` RGBA square.
+    /// The embedded cover, fitted inside a `side` x `side` RGBA square.
     pub fn artwork(&mut self, side: u32) -> Result<Vec<u8>, String> {
         let side = art_side(side)?;
         let mut b = vec![0; side * side * 4];
@@ -919,7 +919,7 @@ fn art_side(side: u32) -> Result<usize, String> {
     }
     Ok(side as usize)
 }
-/// A cover image file, centre-cropped to a `side` x `side` RGBA square.
+/// A cover image file, fitted inside a `side` x `side` RGBA square.
 pub fn external_artwork(path: &Path, side: u32) -> Result<Vec<u8>, String> {
     let side = art_side(side)?;
     let mut b = vec![0; side * side * 4];
@@ -2537,7 +2537,7 @@ mod metadata_tests {
         out
     }
     #[test]
-    fn a_wide_or_tall_cover_is_cropped_to_its_centre_not_stretched() {
+    fn wide_and_tall_covers_keep_both_edges_inside_the_square() {
         let dir = std::env::temp_dir().join(format!("reborn-art-crop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
@@ -2548,12 +2548,18 @@ mod metadata_tests {
         for name in ["wide.png", "tall.png"] {
             let pixels = external_artwork(&dir.join(name), 64).unwrap();
             assert_eq!(pixels.len(), 64 * 64 * 4);
-            for p in pixels.as_chunks::<4>().0 {
-                assert!(
-                    p[1] > 190 && p[0] < 12 && p[2] < 12,
-                    "{name}: {p:?} outside the centre"
-                );
-            }
+            let pixel = |x: usize, y: usize| &pixels[(y * 64 + x) * 4..][..4];
+            let sample = |axis| {
+                if name == "wide.png" {
+                    pixel(axis, 32)
+                } else {
+                    pixel(32, axis)
+                }
+            };
+            assert_eq!(pixel(0, 0), &[255; 4]);
+            assert!(sample(5)[0] > 190, "{name}: left or top edge");
+            assert!(sample(32)[1] > 190, "{name}: middle");
+            assert!(sample(58)[2] > 190, "{name}: right or bottom edge");
         }
         // The same picture at two sizes: the size is the caller's.
         assert_eq!(

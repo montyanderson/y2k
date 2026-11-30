@@ -378,8 +378,8 @@ impl Drop for Worker {
 /// cached as 4:2:0 YCbCr (corners are rounded after reading); older files are
 /// rebuilt once and removed. Beta 9.3.17: the name also carries the folder's
 /// covers (`Key::folder_revision`, Y2Reborn #105).
-const THUMB_PREFIX: &str = "thumb4-";
-const LEGACY_THUMB_PREFIXES: [&str; 3] = ["thumb-", "thumb2-", "thumb3-"];
+const THUMB_PREFIX: &str = "thumb5-";
+const LEGACY_THUMB_PREFIXES: [&str; 4] = ["thumb-", "thumb2-", "thumb3-", "thumb4-"];
 const CACHED_BYTES: usize = THUMB_SIZE * THUMB_SIZE * 3 / 2;
 fn cache_path(job: &Job) -> PathBuf {
     let (size, mtime) = job.art.revision();

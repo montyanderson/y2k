@@ -20,6 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod click;
+mod covers;
 mod dac_volume;
 mod decode;
 mod media_state;
@@ -222,12 +223,7 @@ enum Stream {
         next_track_id: Option<i64>,
         transition_ms: u64,
     },
-    Artwork {
-        generation: u64,
-        entry_id: QueueEntryId,
-        track_id: i64,
-        bytes: Vec<u8>,
-    },
+    Artwork(Box<covers::Request>),
     End {
         generation: u64,
     },
@@ -238,6 +234,7 @@ pub struct Playback {
     /// queue (up to one block) never delays a stop, a track change or a seek.
     decoder: thread::Thread,
     sink: SyncSender<SinkCommand>,
+    reading_cover: Arc<AtomicBool>,
     pub events: Receiver<PlaybackEvent>,
     #[cfg(test)]
     event_sender: SyncSender<PlaybackEvent>,
@@ -305,6 +302,14 @@ impl Playback {
         cache: PathBuf,
         factory: SinkFactory,
     ) -> Result<Self, String> {
+        Self::with_cover_loader(log, factory, move |job| job.load(&cache))
+    }
+
+    fn with_cover_loader(
+        log: Observer,
+        factory: SinkFactory,
+        load: impl Fn(&covers::Request) -> Option<Vec<u8>> + Send + 'static,
+    ) -> Result<Self, String> {
         let (dt, dr) = sync_channel::<DecodeCommand>(4);
         let (st, sr) = sync_channel::<SinkCommand>(8);
         let (pt, pr) = sync_channel::<Stream>(8);
@@ -346,7 +351,8 @@ impl Playback {
         let dl = log.clone();
         let al = log;
         let det = et.clone();
-        let cache = Arc::new(cache);
+        let covers = covers::Worker::spawn(et.clone(), load)?;
+        let reading_cover = Arc::clone(&covers.reading);
         let media_state = state.clone();
         let audio_state = state.clone();
         let state_observer = al.clone();
@@ -360,7 +366,6 @@ impl Playback {
             decode_tempo,
             decode_upcoming,
             media_state,
-            cache,
         };
         let decoder = thread::Builder::new()
             .name("playback".into())
@@ -383,6 +388,7 @@ impl Playback {
             sink_click_spec,
             audio_state,
             meter,
+            covers,
             factory,
         };
         thread::Builder::new()
@@ -393,6 +399,7 @@ impl Playback {
             decode: dt,
             decoder,
             sink: st,
+            reading_cover,
             events: er,
             #[cfg(test)]
             event_sender,
@@ -702,6 +709,9 @@ impl Playback {
             .map_err(|_| "audio worker unavailable")?;
         rx.recv_timeout(Duration::from_secs(2))
             .map_err(|_| "audio shutdown deadline exceeded".into())
+    }
+    pub fn reading_cover(&self) -> bool {
+        self.reading_cover.load(Ordering::Acquire)
     }
     pub fn audio_state(&self) -> serde_json::Value {
         let mut value = self

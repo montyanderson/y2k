@@ -617,8 +617,8 @@ impl Compiler<'_> {
                     })?),
                 };
                 let lines = num(e.lines, "lines", Some(1.))?;
-                if !(1. ..=6.).contains(&lines) || lines.fract() != 0. {
-                    return Err(format!("{at}: \"lines\" is 1 to 6"));
+                if !(1. ..=8.).contains(&lines) || lines.fract() != 0. {
+                    return Err(format!("{at}: \"lines\" is 1 to 8"));
                 }
                 El::Text {
                     b: bx()?,

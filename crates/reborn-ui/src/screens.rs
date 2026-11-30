@@ -198,6 +198,7 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::SettingsSystem => keys!("service"),
         Screen::Battery => keys!("battery"),
         Screen::Sleep => keys!("sleep"),
+        Screen::Storage if m.navigation.filter == "usage" => &[crate::skin::STORAGE_USAGE_LAYOUT],
         Screen::Storage => keys!("storage"),
         Screen::Update => keys!("updates"),
         Screen::About => keys!("about"),
@@ -253,17 +254,16 @@ pub(crate) fn skin_layout<'s>(
     m: &AppModel,
     tracks: &[Track],
 ) -> Option<(&'static str, &'s [skin::Node], Option<Page>)> {
-    // The Last.fm sign-in code is Reborn's own drawing in every skin: a
-    // generic page layout would show its text without the code.
-    if m.screen == Screen::LastFm && ui.lastfm.approval.is_some() {
+    if film_playing(m) {
         return None;
     }
-    // So is Wi-Fi Share's address with its code, and the drawing of the player's buttons.
-    if (m.screen == Screen::SettingsLibrary && !ui.share.address.is_empty())
+    // Readers, QR codes and button diagrams need their own content beneath the skin's header.
+    if matches!(m.screen, Screen::Lyrics | Screen::WhatsNew)
+        || (m.screen == Screen::LastFm && ui.lastfm.approval.is_some())
+        || (m.screen == Screen::SettingsLibrary && !ui.share.address.is_empty())
         || crate::buttons_page::face(m).is_some()
-        || film_playing(m)
     {
-        return None;
+        return skin.layout("utility").map(|l| ("utility", l, None));
     }
     let page = skin_page(ui, m, tracks);
     let empty = m.screen == Screen::Albums && ui.row_count(m, tracks) == 0;
@@ -439,8 +439,20 @@ fn skinned_overlays(
     } else if m.navigation.modal.is_none() {
         let at = c.draw.len();
         ui.draw_folding(c);
-        ui.draw_scrub(c, m);
         skin::remap(c, at, &skin.palette, ui.cover_accent());
+        if ui.scrubbing(m) {
+            if let Some(layout) = skin.layout(crate::skin::SCRUB_LAYOUT) {
+                let s = Scene {
+                    keys: &[crate::skin::SCRUB_LAYOUT],
+                    ..scene(None, None, 1.)
+                };
+                skin::draw_layout(c, &s, layout);
+            } else {
+                let at = c.draw.len();
+                ui.draw_scrub(c, m);
+                skin::remap(c, at, &skin.palette, ui.cover_accent());
+            }
+        }
     }
     if ui.alert.is_none()
         && ui.pairing.is_none()
@@ -801,6 +813,7 @@ pub fn screen_title(m: &AppModel) -> String {
         Screen::SettingsSystem => "Service".into(),
         Screen::Battery => "Battery".into(),
         Screen::Sleep => "Sleep".into(),
+        Screen::Storage if m.navigation.filter == "usage" => "Storage Usage".into(),
         Screen::Storage => "Storage".into(),
         Screen::Update if m.navigation.filter == crate::pages::SOFTWARE_UPDATE => {
             "Software Update".into()

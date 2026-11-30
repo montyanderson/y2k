@@ -1,5 +1,9 @@
 # Current Reborn state on the Y2
 
+The personal Classic Light build opens albums as track lists. Strong haptics and audible wheel clicks are on by
+default. Cover Flow and Smooth Scrolling start off. Hold Centre on Now Playing to scrub with the volume-style
+bar. Artwork fits inside a square, and the playback worker loads covers independently of the audio decoder.
+
 ## Skin engine: turning, sprite sheets, bar fills, screen and volume conditions, icons, gliding lists
 
 - **Turning** (#186): `angle` + `origin` on any element but `list`/`native` (`skin::Turn` on `Node`); `draw::turn`
@@ -19,7 +23,7 @@
 - **Gliding lists** (#114): a skin list draws one row more on each side and marks `Moving::Rows` (strict clipping
   while moving) and the focused template's leading rect/gradient/image as `Moving::Focus` layer 2 (3 in sheets);
   `skinned` runs `motion::apply` with only those marks (a `native` part's marks are dropped). Setting
-  `smooth_scrolling` (Customize › Browsing › Smooth Scrolling, default on) turns every list and highlight glide off,
+  `smooth_scrolling` (Customize › Browsing › Smooth Scrolling, off by default) controls every list and highlight glide,
   Reborn's own too. Previews: `16b-volume-wheel-home`; examples Ember (turn), Poster (`screen_now_playing`), Console
   (sprite, tile, reveal, volume by input, icon, no_cover). Host only: nothing tried on a player.
 - **Shipped skins** use them where they fit (`tools/assets/build_skins.py`, Classic by hand): iPod family volume in the

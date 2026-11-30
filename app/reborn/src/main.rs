@@ -932,12 +932,13 @@ fn jack_move(
 /// The message when unplugged headphones paused the music (#62).
 const HEADPHONES_LOST: &str = "Headphones unplugged. Playback paused.";
 
-/// #28: one haptic tick on a lit screen (not the press that wakes it) per
-/// button press and per seek step of a held Previous/Next (`seeked`: this
-/// event's actions moved the song); none for wheel steps, also not the
-/// Now Playing wheel's seek. In the dark (Customize > Buttons) a button that
-/// did something ticks once when it acted, as the only sign it worked; the
-/// volume and Power, which are heard or lit, do not.
+fn wheel_step(input: reborn_core::NormalizedInput) -> bool {
+    use reborn_core::NormalizedInput::*;
+    matches!(input, WheelClockwise(_) | WheelCounterClockwise(_))
+}
+
+/// A lit wheel detent, a button press, or a held seek that moved the song.
+/// In the dark, only a button action that needs confirmation ticks.
 fn input_ticks(
     lit: bool,
     input: reborn_core::NormalizedInput,
@@ -962,7 +963,8 @@ fn input_ticks(
         });
     dark_act
         || lit
-            && (matches!(input, NormalizedInput::Press(_))
+            && (wheel_step(input)
+                || matches!(input, NormalizedInput::Press(_))
                 || (seeked
                     && actions
                         .iter()
@@ -977,21 +979,18 @@ fn wheel_clicks(
     when: reborn_core::WheelClick,
     playing: bool,
 ) -> bool {
-    use reborn_core::NormalizedInput;
-    lit && matches!(
-        input,
-        NormalizedInput::WheelClockwise(_) | NormalizedInput::WheelCounterClockwise(_)
-    ) && when.clicks(playing)
+    lit && wheel_step(input) && when.clicks(playing)
 }
 
 /// One haptic tick at the strength set; a motor that fails is dropped.
 fn haptic_tick(
     motor: &mut Option<reborn_platform::haptics::Motor>,
     strength: reborn_core::Haptics,
+    pulse: reborn_platform::haptics::Pulse,
     log: &Observer,
 ) {
     if let Some(m) = motor {
-        if let Err(e) = m.tick(strength, Instant::now()) {
+        if let Err(e) = m.tick(strength, pulse, Instant::now()) {
             log.emit(
                 Level::Warn,
                 "input",

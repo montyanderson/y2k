@@ -17,12 +17,22 @@ use reborn_core::Haptics;
 const DEVICE_NAME: &str = "regulator-haptic";
 const EV_FF: u16 = 0x15;
 const FF_RUMBLE: u16 = 0x50;
-/// One tick: the stock firmware's key press (framework-res
-/// `config_virtualKeyVibePattern` = 60 ms at the stock 2.8 V). Shorter
-/// wheel-step ticks felt buzzy on the owner's player (2026-10-27).
-pub const TICK_MS: u16 = 60;
+/// A button retains the stock 60 ms pulse. Wheel feedback releases the motor between detents.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pulse {
+    Button,
+    Wheel,
+}
+impl Pulse {
+    fn length_ms(self) -> u16 {
+        match self {
+            Self::Button => 60,
+            Self::Wheel => 20,
+        }
+    }
+}
 /// A press during a running tick is dropped instead of extending it.
-pub const MIN_GAP: Duration = Duration::from_millis(TICK_MS as u64);
+pub const MIN_GAP: Duration = Duration::from_millis(60);
 
 /// `_IOW('E', 0x80, struct ff_effect)`.
 const EVIOCSFF: u64 = (1 << 30)
@@ -61,7 +71,7 @@ pub fn device() -> Option<PathBuf> {
 pub struct Motor {
     file: File,
     /// The uploaded effect and the strength it was uploaded with.
-    effect: Option<(i16, Haptics)>,
+    effect: Option<(i16, Haptics, Pulse)>,
     last: Option<Instant>,
 }
 
@@ -82,13 +92,13 @@ impl Motor {
 
     /// Play one tick at `strength`. Returns whether it played: off, or too
     /// soon after the previous tick, plays nothing.
-    pub fn tick(&mut self, strength: Haptics, now: Instant) -> io::Result<bool> {
+    pub fn tick(&mut self, strength: Haptics, pulse: Pulse, now: Instant) -> io::Result<bool> {
         if magnitude(strength).is_none() || !due(self.last, now) {
             return Ok(false);
         }
         let id = match self.effect {
-            Some((id, uploaded)) if uploaded == strength => id,
-            other => self.upload(other.map(|(id, _)| id), strength)?,
+            Some((id, uploaded, kind)) if uploaded == strength && kind == pulse => id,
+            other => self.upload(other.map(|(id, _, _)| id), strength, pulse)?,
         };
         // SAFETY: input_event is plain data; all-zero is a valid value.
         let mut event: libc::input_event = unsafe { std::mem::zeroed() };
@@ -108,13 +118,13 @@ impl Motor {
     }
 
     /// Upload the rumble (a new one, or replace `id`) and return its id.
-    fn upload(&mut self, id: Option<i16>, strength: Haptics) -> io::Result<i16> {
+    fn upload(&mut self, id: Option<i16>, strength: Haptics, pulse: Pulse) -> io::Result<i16> {
         let strong = magnitude(strength).unwrap_or(0);
         // SAFETY: ff_effect is plain data; all-zero is a valid value.
         let mut effect: libc::ff_effect = unsafe { std::mem::zeroed() };
         effect.type_ = FF_RUMBLE;
         effect.id = id.unwrap_or(-1);
-        effect.replay.length = TICK_MS;
+        effect.replay.length = pulse.length_ms();
         // ff_rumble_effect { strong_magnitude, weak_magnitude } opens the union.
         effect.u[0] = u32::from(strong) as _;
         // SAFETY: EVIOCSFF reads and updates exactly one ff_effect.
@@ -129,7 +139,7 @@ impl Motor {
             self.effect = None;
             return Err(io::Error::last_os_error());
         }
-        self.effect = Some((effect.id, strength));
+        self.effect = Some((effect.id, strength, pulse));
         Ok(effect.id)
     }
 }
@@ -154,8 +164,9 @@ mod tests {
         assert!(due(None, t));
         assert!(!due(Some(t), t + Duration::from_millis(20)));
         assert!(due(Some(t), t + MIN_GAP));
-        assert_eq!(TICK_MS, 60); // stock key press
-        assert!(TICK_MS <= MIN_GAP.as_millis() as u16);
+        assert_eq!(Pulse::Button.length_ms(), 60);
+        assert_eq!(Pulse::Wheel.length_ms(), 20);
+        assert!(Pulse::Wheel.length_ms() < MIN_GAP.as_millis() as u16);
     }
 
     #[test]

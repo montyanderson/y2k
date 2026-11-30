@@ -12,7 +12,6 @@ pub(super) struct DecodeWorker {
     pub(super) decode_tempo: Arc<AtomicU64>,
     pub(super) decode_upcoming: Arc<Mutex<Option<Upcoming>>>,
     pub(super) media_state: Arc<Mutex<serde_json::Value>>,
-    pub(super) cache: Arc<PathBuf>,
 }
 
 impl DecodeWorker {
@@ -76,7 +75,6 @@ impl DecodeWorker {
             db,
             decode_upcoming,
             media_state,
-            cache,
             ..
         } = self;
         let mut tracks = Vec::with_capacity(1 + job.queue.len());
@@ -175,19 +173,26 @@ impl DecodeWorker {
                       tracks: &[Track],
                       entry_ids: &[QueueEntryId]|
          -> Result<Option<(usize, BoundDecoder)>, String> {
-            if let Some(bytes) = (!tracks[index].is_radio())
-                .then(|| publish_artwork(cache, &tracks[index], decoder))
-                .flatten()
-            {
-                let (entry_id, track_id) = (entry_ids[index], tracks[index].id);
-                let generation = job.generation;
-                let item = Stream::Artwork {
-                    generation,
-                    entry_id,
-                    track_id,
-                    bytes,
+            if let Source::File(file) = &decoder._source {
+                let track = &tracks[index];
+                let request = covers::Request {
+                    generation: job.generation,
+                    entry: entry_ids[index],
+                    track_id: track.id,
+                    file: file.claim(),
+                    cache_name: format!("fit-{}-{}-{}.rgba", track.id, track.size, track.mtime),
+                    embedded: decoder.metadata.artwork,
+                    cancel: job.cancel.clone(),
                 };
-                send_stream_item(pt, db, de, generation, item, 0, dl)?;
+                send_stream_item(
+                    pt,
+                    db,
+                    de,
+                    job.generation,
+                    Stream::Artwork(Box::new(request)),
+                    0,
+                    dl,
+                )?;
             }
             let next = (job.gapless_enabled || crossfade_enabled)
                 .then(|| open_next(tracks, index + 1))

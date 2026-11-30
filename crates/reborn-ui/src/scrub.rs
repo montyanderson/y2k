@@ -88,6 +88,10 @@ impl Ui {
         Some(Effect::None)
     }
 
+    pub(crate) fn scrub_target(&self, m: &AppModel) -> Option<u64> {
+        self.scrub.filter(|_| self.scrubbing(m)).map(|s| s.target)
+    }
+
     pub(crate) fn draw_scrub(&self, c: &mut Canvas, m: &AppModel) {
         let Some(s) = self.scrub.filter(|_| self.scrubbing(m)) else {
             return;

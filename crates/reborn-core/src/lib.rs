@@ -938,7 +938,7 @@ pub struct Settings {
     /// The button layouts and the one in use (Customize > Buttons, Beta 9.3.29).
     #[serde(default)]
     pub buttons: buttons::ButtonSettings,
-    /// A tick of the vibration motor on each button press (#28).
+    /// A tick of the vibration motor for wheel detents and button presses.
     #[serde(default)]
     pub haptics: Haptics,
     /// Audible wheel feedback through the wired headphones or the speaker.
@@ -955,7 +955,7 @@ pub struct Settings {
     #[serde(default = "default_true")]
     pub audiobook_series: bool,
     /// Lists glide to the next row, in Reborn's look and in skins; off: they jump (Y2Reborn #114).
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub smooth_scrolling: bool,
     /// Playlists shown in another order than their file's, by path.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -1055,9 +1055,9 @@ pub struct Settings {
 #[serde(rename_all = "snake_case")]
 pub enum AlbumView {
     /// Cover Flow On.
-    #[default]
     CoverFlow,
     /// Cover Flow Off: the plain lists (saved as "grid").
+    #[default]
     Grid,
 }
 impl AlbumView {
@@ -1265,14 +1265,13 @@ impl WrapAround {
         }
     }
 }
-/// The vibration motor's tick on the wheel and buttons (#28). Off until
-/// chosen: an update does not start buzzing on its own.
+/// The strength of wheel and button feedback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Haptics {
-    #[default]
     Off,
     Light,
+    #[default]
     Strong,
 }
 impl Haptics {
@@ -1352,7 +1351,7 @@ impl Default for Settings {
             shuffle_albums: false,
             repeat: RepeatMode::Off,
             brightness: default_brightness(),
-            album_view: AlbumView::CoverFlow,
+            album_view: AlbumView::default(),
             album_order: AlbumOrder::Title,
             artist_albums: ArtistAlbums::OldestFirst,
             now_playing_wheel: NowPlayingWheel::Volume,
@@ -1360,12 +1359,12 @@ impl Default for Settings {
             wrap_around: WrapAround::Menus,
             screen_off_buttons: ScreenOffButtons::Buttons,
             buttons: Default::default(),
-            haptics: Haptics::Off,
+            haptics: Haptics::default(),
             wheel_click: WheelClick::default(),
             speaker: true,
             audiobooks_on_home: true,
             audiobook_series: true,
-            smooth_scrolling: true,
+            smooth_scrolling: false,
             playlist_sort: Default::default(),
             codec_revision: CODEC_REVISION,
             theme: default_theme(),
@@ -2215,12 +2214,24 @@ mod tests {
         let fields = saved.as_object_mut().unwrap();
         fields.remove("theme");
         fields.remove("wheel_click");
+        fields.remove("album_view");
+        fields.remove("smooth_scrolling");
+        fields.remove("haptics");
         let defaults: Settings = serde_json::from_value(saved.clone()).unwrap();
         assert_eq!(defaults.theme, "classic");
         assert_eq!(defaults.wheel_click, WheelClick::Always);
+        assert_eq!(defaults.album_view, AlbumView::Grid);
+        assert!(!defaults.smooth_scrolling);
+        assert_eq!(defaults.haptics, Haptics::Strong);
+        saved["album_view"] = json!("cover_flow");
+        saved["haptics"] = json!("off");
+        saved["smooth_scrolling"] = json!(true);
         saved["theme"] = json!("");
         saved["wheel_click"] = json!("off");
         let chosen: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(chosen.album_view, AlbumView::CoverFlow);
+        assert!(chosen.smooth_scrolling);
+        assert_eq!(chosen.haptics, Haptics::Off);
         assert_eq!(chosen.theme, "");
         assert_eq!(chosen.wheel_click, WheelClick::Off);
     }

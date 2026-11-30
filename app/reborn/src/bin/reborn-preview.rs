@@ -669,6 +669,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     case!("08-albums", at(Screen::Albums, ""), move |ui, m| {
         ui.accent = orange;
+        m.settings.album_view = reborn_core::AlbumView::CoverFlow;
         m.navigation.focus = 5;
     });
     case!("08b-albums-grid", at(Screen::Albums, ""), move |ui, m| {
@@ -681,6 +682,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         at(Screen::Albums, ""),
         move |ui, m| {
             ui.accent = orange;
+            m.settings.album_view = reborn_core::AlbumView::CoverFlow;
             m.navigation.focus = 0;
         }
     );
@@ -833,6 +835,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     case!("16-volume", at(Screen::NowPlaying, ""), move |ui, _| {
         ui.accent = orange;
         ui.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
+    });
+    case!("16c-scrub-track", at(Screen::NowPlaying, ""), |ui, m| {
+        ui.model_action(m, Action::Command(reborn_core::buttons::Command::Scrub));
+        ui.model_action(m, Action::WheelClockwise(4));
     });
     // Skins can tell the wheel from the volume buttons and the screen under the line (#143).
     case!(
@@ -2288,6 +2294,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         cjk_at(Screen::Albums, "", 0),
         move |ui, m| {
             ui.accent = orange;
+            m.settings.album_view = reborn_core::AlbumView::CoverFlow;
             m.navigation.focus = 2;
         }
     );

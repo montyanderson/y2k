@@ -194,6 +194,21 @@ impl Scene<'_> {
         let m = self.m;
         let t = m.current();
         let track = |f: fn(&Track) -> String| t.map(f).unwrap_or_default();
+        if self.keys == [crate::skin::SCRUB_LAYOUT] {
+            if let (Some(target), Some(track)) = (self.ui.scrub_target(m), t) {
+                match v {
+                    Var::Elapsed => return components::time(target),
+                    Var::Remaining => {
+                        return format!(
+                            "-{}",
+                            components::time(track.duration_ms.saturating_sub(target))
+                        )
+                    }
+                    Var::Duration => return components::time(track.duration_ms),
+                    _ => {}
+                }
+            }
+        }
         if let Some(text) = self.book_text(v) {
             return text;
         }
@@ -263,7 +278,12 @@ impl Scene<'_> {
                 .and_then(crate::views_playing::quality_label)
                 .unwrap_or_default(),
             Var::Output => pages::output_name(self.ui, m),
-            Var::Screen => screen_title(m),
+            Var::RowDuration => self
+                .row_song(row)
+                .filter(|t| t.duration_ms > 0)
+                .map(|t| components::time(t.duration_ms))
+                .unwrap_or_default(),
+            Var::Screen => self.ui.list_title(m),
             Var::Battery => m
                 .platform
                 .battery
@@ -280,11 +300,16 @@ impl Scene<'_> {
             Var::Volume => m.settings.volume.min(100).to_string(),
             Var::Status => self.page.and_then(|p| p.status.clone()).unwrap_or_default(),
             // An album's or artist's page: its name, not "Album" or "Artist" (#144).
+            Var::PageTitle if self.ui.selecting(m).is_some() => self.ui.list_title(m),
             Var::PageTitle => self
                 .page
                 .and_then(|p| p.hero.as_ref().map(|h| h.title.clone()))
                 .unwrap_or_else(|| match m.screen {
                     Screen::Album | Screen::Artist => crate::source_label(m),
+                    Screen::Book => self
+                        .ui
+                        .book(self.tracks, &m.navigation.filter)
+                        .map_or_else(|| screen_title(m), |b| b.title.clone()),
                     _ => screen_title(m),
                 }),
             Var::PageBody => self
@@ -359,6 +384,11 @@ impl Scene<'_> {
         let m = self.m;
         match l {
             // A station: a full bar, as in Reborn's own Now Playing.
+            Level::Progress if self.keys == [crate::skin::SCRUB_LAYOUT] => {
+                m.current().map_or(0., |track| {
+                    components::progress(self.ui.scrub_target(m).unwrap_or(0), track.duration_ms)
+                })
+            }
             Level::Progress if crate::views_books::now(m).is_some() => crate::views_books::now(m)
                 .map_or(0., |b| {
                     components::progress(b.elapsed(m.position_ms), b.chapter_ms)

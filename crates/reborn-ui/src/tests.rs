@@ -58,6 +58,12 @@ fn snapshot() -> PlatformSnapshot {
     }
 }
 
+fn flow_model(screen: Screen) -> AppModel {
+    let mut m = app(screen);
+    m.settings.album_view = reborn_core::AlbumView::CoverFlow;
+    m
+}
+
 fn app(screen: Screen) -> AppModel {
     let mut m = AppModel {
         screen,
@@ -1831,10 +1837,10 @@ fn settings_has_eight_places_and_customize_three_pages_with_pickers() {
             "FM Radio"
         ]
     );
-    assert_eq!(row(&ui, &m, "album_view").kind, RowKind::Toggle(true));
+    assert_eq!(row(&ui, &m, "album_view").kind, RowKind::Toggle(false));
     assert_eq!(
         select_key(&mut ui, &mut m, "album_view"),
-        Effect::SetAlbumView(reborn_core::AlbumView::Grid)
+        Effect::SetAlbumView(reborn_core::AlbumView::CoverFlow)
     );
     assert_eq!(row(&ui, &m, "choose:album_order").secondary, "By Title");
     select_key(&mut ui, &mut m, "choose:album_order");
@@ -1901,8 +1907,7 @@ fn settings_has_eight_places_and_customize_three_pages_with_pickers() {
         Effect::SetWheelClick(reborn_core::WheelClick::Off)
     );
     ui.model_action(&mut m, Action::Back);
-    // #28: Off by default.
-    assert_eq!(row(&ui, &m, "choose:haptics").secondary, "Off");
+    assert_eq!(row(&ui, &m, "choose:haptics").secondary, "Strong");
     select_key(&mut ui, &mut m, "choose:haptics");
     assert_eq!(
         select_key(&mut ui, &mut m, "set:haptics:1"),
@@ -4198,6 +4203,7 @@ fn home_glides_the_marker_and_grows_the_label_in_place() {
         ..radios()
     };
     let mut m = app(Screen::Home);
+    m.settings.smooth_scrolling = true;
     let tracks = m.library.tracks.clone();
     // Frames as the player draws them: a value eases a step per frame.
     let settle = |ui: &Ui, m: &AppModel| {
@@ -4257,28 +4263,27 @@ fn home_glides_the_marker_and_grows_the_label_in_place() {
 }
 
 #[test]
-fn albums_use_cover_flow_by_default_and_the_grid_by_setting() {
+fn albums_show_a_list_by_default_and_cover_flow_by_setting() {
     let mut ui = radios();
     ui.motion_fixed = true;
     let mut m = app(Screen::Albums);
     let tracks = m.library.tracks.clone();
+    let list = ui.draw(&m, &tracks, false);
+    assert!(list.iter().all(|q| q.warp.is_none()));
+    m.settings.album_view = reborn_core::AlbumView::CoverFlow;
     let flow = ui.draw(&m, &tracks, false);
-    // Cover Flow draws its covers as warped quads; the grid draws none.
     assert!(flow.iter().filter(|q| q.warp.is_some()).count() >= 2);
     assert_eq!(crate::focus_target_count(&flow), 1);
-    m.settings.album_view = reborn_core::AlbumView::Grid;
-    let grid = ui.draw(&m, &tracks, false);
-    assert!(grid.iter().all(|q| q.warp.is_none()));
     // The setting is a switch in Settings > Customize > Browsing.
     let mut m = app(Screen::Customize);
     m.navigation.filter = crate::customize::BROWSING.into();
     let rows = ui.rows(&m, &tracks);
     m.navigation.focus = rows.iter().position(|r| r.key == "album_view").unwrap();
     assert_eq!(rows[m.navigation.focus].label, "Cover Flow");
-    assert_eq!(rows[m.navigation.focus].kind, RowKind::Toggle(true));
+    assert_eq!(rows[m.navigation.focus].kind, RowKind::Toggle(false));
     assert_eq!(
         ui.action(&mut m, &tracks, Action::Select),
-        Effect::SetAlbumView(reborn_core::AlbumView::Grid)
+        Effect::SetAlbumView(reborn_core::AlbumView::CoverFlow)
     );
 }
 
@@ -4286,7 +4291,7 @@ fn albums_use_cover_flow_by_default_and_the_grid_by_setting() {
 fn cover_flow_shows_where_you_are_in_its_title() {
     // Y2Reborn #70: "n of m" under the album took the room bigger text needed.
     let ui = radios();
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let count = ui.row_count(&m, &m.library.tracks);
     m.navigation.focus = 1;
     let text = drawn_text(&ui.draw(&m, &m.library.tracks, false));
@@ -4297,7 +4302,7 @@ fn cover_flow_shows_where_you_are_in_its_title() {
 #[test]
 fn cover_flow_glides_opens_with_a_flight_and_asks_for_the_sharp_cover_at_rest() {
     let mut ui = radios();
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let tracks = m.library.tracks.clone();
     ui.draw(&m, &tracks, false); // first frame anchors the row at focus 0
     m.navigation.focus = 2;
@@ -4317,7 +4322,7 @@ fn cover_flow_glides_opens_with_a_flight_and_asks_for_the_sharp_cover_at_rest() 
     // Frozen motion: no glide, no flight; the cover is wanted once at rest.
     let mut ui = radios();
     ui.motion_fixed = true;
-    let m = app(Screen::Albums);
+    let m = flow_model(Screen::Albums);
     ui.draw(&m, &tracks, false);
     std::thread::sleep(std::time::Duration::from_millis(130));
     ui.draw(&m, &tracks, false);
@@ -4348,14 +4353,14 @@ fn settle_cover_flow(ui: &Ui, m: &AppModel, tracks: &[Track]) {
 fn cover_flow_opens_on_the_first_album_after_a_visit_elsewhere() {
     let mut ui = radios();
     ui.ui_motion = true;
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let tracks = m.library.tracks.clone();
     ui.draw(&m, &tracks, false);
     m.navigation.focus = 2;
     settle_cover_flow(&ui, &m, &tracks);
     assert_eq!(ui.flow.borrow().pos, 2.);
     // Leave Albums and open it again: Select on Albums starts at the first album.
-    let mut m = app(Screen::Home);
+    let mut m = flow_model(Screen::Home);
     ui.draw(&m, &tracks, false);
     Ui::go(&mut m, Screen::Albums, "");
     assert_eq!(m.navigation.focus, 0);
@@ -4376,7 +4381,7 @@ fn cover_flow_opens_on_the_first_album_after_a_visit_elsewhere() {
 fn cover_flow_keeps_the_album_you_return_to_from_its_page() {
     let mut ui = radios();
     ui.ui_motion = true;
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let tracks = m.library.tracks.clone();
     ui.draw(&m, &tracks, false);
     m.navigation.focus = 2;
@@ -4395,7 +4400,7 @@ fn cover_flow_survives_a_list_that_shrinks_under_the_gliding_row() {
     // The row's position is stamped by screen and filter only, so a library that loses albums
     // (an SD card pulled, a rescan) leaves it far past the new end. That used to underflow.
     let ui = radios();
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let tracks: Vec<Track> = (0..12)
         .map(|i| Track {
             id: i,
@@ -4428,7 +4433,7 @@ fn cover_flow_names_the_artist_without_the_year_its_detail_line_shows() {
     // Y2Reborn #73: "corook · 2023" over "2023 · 1 song · 3 min" showed the year twice.
     let mut ui = radios();
     ui.motion_fixed = true;
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     for t in &mut m.library.tracks {
         t.year = 1979;
     }
@@ -4456,7 +4461,7 @@ fn cover_flow_text_rides_under_its_cover_while_the_row_glides() {
         glyphs.iter().map(|q| q.x + q.w / 2.).sum::<f32>() / glyphs.len() as f32
     };
     let ui = radios();
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let tracks = m.library.tracks.clone();
     ui.draw(&m, &tracks, false);
     m.navigation.focus = 1;
@@ -4493,7 +4498,7 @@ fn album_detail_shows_short_albums_in_seconds_and_follows_the_library() {
 #[test]
 fn only_cover_flow_motion_asks_for_the_panel_rate() {
     let ui = radios();
-    let mut m = app(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let tracks = m.library.tracks.clone();
     ui.draw(&m, &tracks, false);
     assert!(!ui.gliding());
@@ -5779,6 +5784,7 @@ fn motion_waves_while_playing_slides_screens_and_glides_focus() {
 
     // A list: the extra rows stay hidden at rest; the focus glides.
     let mut m = app(Screen::Tracks);
+    m.settings.smooth_scrolling = true;
     let tracks = m.library.tracks.clone();
     m.navigation.focus = 2;
     ui.draw(&m, &tracks, false);
@@ -5806,6 +5812,7 @@ fn motion_waves_while_playing_slides_screens_and_glides_focus() {
 
     // A new screen slides in over the last one; one focus target only.
     let mut m = app(Screen::Home);
+    m.settings.smooth_scrolling = true;
     ui.draw(&m, &tracks, false);
     m.navigation.focus = 1;
     ui.model_action(&mut m, Action::Select);
@@ -7535,7 +7542,7 @@ fn a_series_is_one_row_that_opens_its_books_in_order() {
 #[test]
 fn audiobooks_use_cover_flow_with_albums() {
     let ui = radios();
-    let mut m = app(Screen::Audiobooks);
+    let mut m = flow_model(Screen::Audiobooks);
     with_book(&mut m);
     for t in m.library.tracks.iter_mut().filter(|t| t.book) {
         t.artwork = true;

@@ -1257,7 +1257,12 @@ impl MainLoop {
         // #28: a computer connecting ticks with its message (it lights the
         // screen); never in the dark.
         if rt.ui.take_connect_tick() && !rt.model.screen_off {
-            haptic_tick(&mut self.motor, rt.model.settings.haptics, &self.log);
+            haptic_tick(
+                &mut self.motor,
+                rt.model.settings.haptics,
+                reborn_platform::haptics::Pulse::Button,
+                &self.log,
+            );
         }
         // A glide continues after the last wheel detent; keep the short
         // interactive CPU lease alive until it rests. The playing wave keeps
@@ -1370,13 +1375,7 @@ impl MainLoop {
                         self.performance.record("state", json!({"action":action,"screen":rt.model.screen,"focus":rt.model.navigation.focus,"action_ms":action_started.elapsed().as_secs_f64()*1000.,"playback":rt.model.playback,"volume":rt.model.settings.volume}));
                     }
                 }
-                // #28: as stock, one tick per button press on a lit screen
-                // (not the press that wakes it), none for wheel steps; a held
-                // Previous/Next ticks on its seek steps, at most every
-                // SEEK_TICK_GAP (steps come every 90 ms: one 60 ms tick each
-                // would be a buzz, as the rejected wheel ticks were). The
-                // setting is read after the action, so choosing a strength
-                // ticks at it.
+                // Held seeks vibrate at a slower cadence than the repeated input events.
                 let seeked = rt.seek_run != seek_run
                     && self
                         .seek_ticked
@@ -1385,7 +1384,13 @@ impl MainLoop {
                     if seeked {
                         self.seek_ticked = Some(Instant::now());
                     }
-                    haptic_tick(&mut self.motor, rt.model.settings.haptics, &self.log);
+                    use reborn_platform::haptics::Pulse;
+                    let pulse = if wheel_step(event.input) {
+                        Pulse::Wheel
+                    } else {
+                        Pulse::Button
+                    };
+                    haptic_tick(&mut self.motor, rt.model.settings.haptics, pulse, &self.log);
                 }
                 let playing = matches!(
                     rt.model.playback,

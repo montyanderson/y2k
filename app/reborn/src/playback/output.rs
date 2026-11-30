@@ -21,6 +21,7 @@ pub(super) struct SinkWorker {
     pub(super) audio_state: Arc<Mutex<serde_json::Value>>,
     pub(super) meter: crate::meter::Meter,
     pub(super) factory: SinkFactory,
+    pub(super) covers: covers::Worker,
 }
 
 impl SinkWorker {
@@ -394,16 +395,12 @@ impl SinkWorker {
                         st.pending = Some((block, 0));
                     }
                 }
-                Ok(Stream::Artwork {
-                    generation: g,
-                    entry_id,
-                    track_id,
-                    bytes,
-                }) if g == st.generation
-                    && g == self.se.load(Ordering::Acquire)
-                    && st.sink.is_some() =>
+                Ok(Stream::Artwork(request))
+                    if request.generation == st.generation
+                        && st.generation == self.se.load(Ordering::Acquire)
+                        && st.sink.is_some() =>
                 {
-                    emit_artwork(&self.et, g, entry_id, track_id, bytes);
+                    self.covers.request(*request);
                 }
                 Ok(Stream::Boundary {
                     generation: g,
@@ -883,6 +880,19 @@ impl Playing {
     }
     /// The stream ended or changed: no click sounds.
     fn forget_clicks(&mut self) {
+        // A switch can interrupt the idle tick's one-second silence refill. Drop those frames
+        // and prepare the wired PCM before the music decoder takes over the same device.
+        if self.clicking.is_some() {
+            if let Some(kept) = self
+                .kept
+                .as_mut()
+                .filter(|k| k.spec.output == AudioOutput::Wired)
+            {
+                if kept.sink.discard().is_err() {
+                    self.kept = None;
+                }
+            }
+        }
         self.click.stop();
         self.clicking = None;
     }

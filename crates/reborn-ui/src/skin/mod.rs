@@ -257,6 +257,7 @@ pub(crate) enum Var {
     // Row context.
     Label,
     Detail,
+    RowDuration,
     Number,
     Count,
 }
@@ -301,6 +302,7 @@ const VARS: &[(&str, Var, bool)] = &[
     ("flow_detail", Var::FlowDetail, false),
     ("label", Var::Label, true),
     ("detail", Var::Detail, true),
+    ("row_duration", Var::RowDuration, true),
     ("number", Var::Number, true),
     ("count", Var::Count, true),
 ];
@@ -620,6 +622,9 @@ pub(crate) struct Turn {
     pub y: f32,
 }
 
+pub(crate) const SCRUB_LAYOUT: &str = "scrub";
+pub(crate) const STORAGE_USAGE_LAYOUT: &str = "storage_usage";
+
 /// The screens and overlays a skin may describe.
 pub const LAYOUTS: &[&str] = &[
     // Categories.
@@ -679,12 +684,15 @@ pub const LAYOUTS: &[&str] = &[
     "radio_stations",
     "radio_categories",
     "radio_info",
+    STORAGE_USAGE_LAYOUT,
+    "utility",
     // Overlays.
     "sheet",
     "dialog",
     "toast",
     "volume",
     "keyboard",
+    SCRUB_LAYOUT,
 ];
 
 /// A loaded, validated skin with its atlas ready to upload.

@@ -517,6 +517,9 @@ The screen names `screens` can use. Each falls back as described in
 | `dialog` | questions such as "Reset settings?" (else `sheet`) |
 | `toast` | short messages at the top |
 | `volume` | the volume indicator |
+| `scrub` | the seeking controls on Now Playing. In this overlay, `progress`, `{elapsed}`, `{remaining}` and `{duration}` describe the wheel's preview position within the track |
+| `storage_usage` | adds Storage Usage to the Storage menu. A native screen element displays the capacity and per-media breakdown for both volumes |
+| `utility` | a skin header over a native screen for lyrics, release notes, QR codes and button diagrams |
 | `keyboard` | the keyboard (search, Wi-Fi password, playlist names): only this name; draw your title bar and `{sheet_title}` over a `native` `screen` element, which then draws the field and keys without a header |
 
 ### Elements
@@ -529,7 +532,7 @@ row, a `group` or a `part` they count from that row's or group's corner.
 | `rect` | `x y w h color` · `radius` · `stroke` (1–3: outline only) | a rectangle |
 | `gradient` | `x y w h top bottom` | a rectangle fading from the `top` colour to `bottom` |
 | `image` | `x y w h image` · `slice [left, top, right, bottom]` · `tint` · `frames` `fps` | a picture from `images`; `tint` multiplies a colour in (a white picture becomes exactly that colour); `frames` and `fps` animate a sprite sheet ([pictures](#pictures)) |
-| `text` | `x y w h text` · `font` (default `R15`) · `color` (default `text`) · `align` (`left`, `center`, `right`) · `lines` (1–6) · `line_height` · `tracking` (letter spacing) · `case` (`upper`, `lower`) | text, cut with "…" when too long; one line is centred in `h`, several start at `y` when `h` is 0 |
+| `text` | `x y w h text` · `font` (default `R15`) · `color` (default `text`) · `align` (`left`, `center`, `right`) · `lines` (1–8) · `line_height` · `tracking` (letter spacing) · `case` (`upper`, `lower`) | text, cut with "…" when too long; one line is centred in `h`, several start at `y` when `h` is 0 |
 | `icon` | `x y size icon` · `color` | one of the [icons](#icons) |
 | `bar` | `x y w h value` · `track` `fill` (colours) or `track_image` `fill_image` (+ `slice`) · `fill_mode` · `radius` · `vertical` · `knob` (colour) `knob_radius` | a bar for `value` `progress`, `volume`, `battery` or `brightness`; `fill_mode` says how `fill_image` covers the filled part: `stretch` (default, `slice` keeps its edges), `reveal` (the picture spans the whole bar and shows as far as the value, like a word written out as the song plays) or `tile` (repeated at its own shape, scaled to the bar's thickness); with `reveal` and `tile`, `slice` is for `track_image` only |
 | `art` | `x y size` (at most 360) · `source` (`current`: the cover playing, a station's logo; `row`: inside list rows) · `radius` (half the size: a round cover) | a cover |
@@ -550,6 +553,8 @@ record at an angle. Round covers keep their corners in `bg`, so put them on a pl
 rows that jump turn **Settings › Customize › Browsing › Smooth Scrolling** off.
 
 ### Text values
+
+In a song row, `{row_duration}` shows the length of that song. Other rows leave it blank.
 
 Write these in curly braces inside `text`, for example `"{artist} · {album}"`.
 

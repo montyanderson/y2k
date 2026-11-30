@@ -123,6 +123,12 @@ fn compile_test(screens: &str) -> Result<Skin, String> {
     compile("test", &manifest(screens), &files())
 }
 
+fn flow_model(screen: Screen) -> AppModel {
+    let mut m = model(screen);
+    m.settings.album_view = reborn_core::AlbumView::CoverFlow;
+    m
+}
+
 fn model(screen: Screen) -> AppModel {
     let mut m = AppModel {
         screen,
@@ -176,6 +182,9 @@ fn the_classic_skin_compiles_cleanly_and_fits_its_atlas() {
         "toast",
         "volume",
         "cover_flow",
+        "scrub",
+        "storage_usage",
+        "album",
     ] {
         assert!(skin.layout(key).is_some(), "{key}");
     }
@@ -189,6 +198,57 @@ fn the_classic_skin_compiles_cleanly_and_fits_its_atlas() {
             assert!(usize::from(g.src[1] + g.src[3]) <= skin.atlas_height);
         }
         assert!(font.glyphs.contains_key(&'é') && font.glyphs.contains_key(&'…'));
+    }
+}
+
+#[test]
+fn classic_has_a_song_menu_and_previews_seeks_in_its_transport_strip() {
+    let mut ui = skinned(classic());
+    let mut tracks = library(3);
+    tracks[0].title = "First Song".into();
+    tracks[0].album = "Low Tide".into();
+    tracks[0].album_artist = "Quiet Harbour".into();
+    tracks[0].duration_ms = 72_000;
+    tracks[0].track = 2;
+    let mut m = model(Screen::Album);
+    m.navigation.filter = crate::album_filter(&tracks[0]);
+    let layout = ui.skin.as_ref().unwrap().layout("album").unwrap();
+    assert!(ui.skin.as_ref().unwrap().list_rows("album").is_some());
+    assert!(!layout.iter().any(|n| matches!(n.el, El::Native { .. })));
+    let frame = ui.draw(&m, &tracks, false);
+    assert_eq!(crate::focus_target_count(&frame), 1);
+    m.replace_queue(tracks.clone(), 0).unwrap();
+    m.screen = Screen::NowPlaying;
+    m.position_ms = 30_000;
+    ui.start_scrub(&mut m, &tracks);
+    ui.action(&mut m, &tracks, reborn_core::Action::WheelClockwise(1));
+    let frame = ui.draw(&m, &tracks, true);
+    let art = frame
+        .iter()
+        .find(|q| q.tex == reborn_graphics::Tex::Art)
+        .unwrap();
+    assert_eq!((art.x, art.y, art.w, art.h), (13., 52., 210., 210.));
+    assert!(
+        art.warp.is_none(),
+        "square edges align with the panel pixels"
+    );
+    assert_eq!(ui.scrub_target(&m), Some(31_000));
+    assert_eq!(m.position_ms, 30_000);
+    let expected = 86. + (308_f32 * 31. / 72.).round();
+    let mut knob = crate::canvas::Canvas::new();
+    knob.disc(expected, 318.5, 7., 0x2A69_D2FF);
+    for corner in knob.draw {
+        assert!(frame.iter().any(|q| {
+            (q.x, q.y, q.w, q.h, q.src, q.color)
+                == (
+                    corner.x,
+                    corner.y,
+                    corner.w,
+                    corner.h,
+                    corner.src,
+                    corner.color,
+                )
+        }));
     }
 }
 
@@ -539,7 +599,7 @@ fn cover_flow_shelf_fades_into_a_light_skin_background() {
         ..skinned(compile_test(LIST).unwrap())
     };
     let tracks = library(3);
-    let quads = ui.draw(&model(Screen::Albums), &tracks, false);
+    let quads = ui.draw(&flow_model(Screen::Albums), &tracks, false);
     let shelves: Vec<_> = quads
         .iter()
         .filter(|q| q.tex == reborn_graphics::Tex::Solid)
@@ -995,7 +1055,7 @@ fn a_skins_cover_flow_captions_glide_with_the_covers() {
         t.album = format!("Album {i}");
         t.album_artist = "Nightjar".into();
     }
-    let mut m = model(Screen::Albums);
+    let mut m = flow_model(Screen::Albums);
     let caption = |quads: &[reborn_graphics::Quad]| {
         let glyphs = quads.iter().filter(|q| {
             matches!(q.tex, reborn_graphics::Tex::Font(_)) && (255. ..285.).contains(&q.y)
@@ -1038,7 +1098,7 @@ fn cover_flow_follows_the_skin_captions_and_cover_shape() {
         t.album = "Zephyr".into();
         t.album_artist = "Nightjar".into();
     }
-    let m = model(Screen::Albums);
+    let m = flow_model(Screen::Albums);
     assert!(crate::cover_flow(&m));
     let text = crate::tests::drawn_text(&ui.draw(&m, &tracks, false));
     assert!(text.contains("<Zephyr>"), "{text}");
@@ -1437,6 +1497,7 @@ fn a_skins_list_glides_and_smooth_scrolling_turns_it_off() {
     let mut ui = skinned(compile_test(LIST).unwrap());
     ui.ui_motion = true;
     let mut m = model(Screen::Tracks);
+    m.settings.smooth_scrolling = true;
     let accent = 0x2A69_D2FF;
     let highlight_y = |ui: &mut Ui, m: &AppModel| {
         let quads = ui.draw(m, &tracks, false);
@@ -1494,6 +1555,7 @@ fn a_highlight_inside_a_part_glides_too() {
     let mut ui = skinned(compile("test", &text, &files()).unwrap());
     ui.ui_motion = true;
     let mut m = model(Screen::Tracks);
+    m.settings.smooth_scrolling = true;
     let accent = 0x2A69_D2FF;
     let y = |ui: &mut Ui, m: &AppModel| {
         let quads = ui.draw(m, &tracks, false);

@@ -79,6 +79,16 @@ impl PinnedTrack {
     }
 }
 impl TrackClaim {
+    /// Reopen the original source file for background work without holding its mount in a queue.
+    pub fn reopen(&self) -> Option<PinnedTrack> {
+        let track = Track {
+            source_id: self.source.id.clone(),
+            path: self.logical_path.clone(),
+            ..Default::default()
+        };
+        let pin = pin_source_path(&track, &self.source).ok()?;
+        (self.same_revision(&pin.revision) && pin.is_current()).then_some(pin)
+    }
     pub fn matches_revision(&self, size: u64, mtime: i64) -> bool {
         self.revision.len() == size
             && self
@@ -88,22 +98,21 @@ impl TrackClaim {
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .is_some_and(|t| t.as_nanos().min(i64::MAX as u128) as i64 == mtime)
     }
+    fn same_revision(&self, live: &fs::Metadata) -> bool {
+        let pinned = &self.revision;
+        live.is_file()
+            && pinned.dev() == live.dev()
+            && pinned.ino() == live.ino()
+            && pinned.len() == live.len()
+            && pinned.mtime() == live.mtime()
+            && pinned.mtime_nsec() == live.mtime_nsec()
+            && pinned.ctime() == live.ctime()
+            && pinned.ctime_nsec() == live.ctime_nsec()
+    }
     /// Fast freshness check for a previously admitted source. No blkid probe,
     /// helper, mutation or cached claim can qualify a replacement mount/card.
     pub fn is_current(&self) -> bool {
-        let Ok(live) = fs::symlink_metadata(&self.logical_path) else {
-            return false;
-        };
-        let pinned = &self.revision;
-        if !live.is_file()
-            || pinned.dev() != live.dev()
-            || pinned.ino() != live.ino()
-            || pinned.len() != live.len()
-            || pinned.mtime() != live.mtime()
-            || pinned.mtime_nsec() != live.mtime_nsec()
-            || pinned.ctime() != live.ctime()
-            || pinned.ctime_nsec() != live.ctime_nsec()
-        {
+        if !fs::symlink_metadata(&self.logical_path).is_ok_and(|live| self.same_revision(&live)) {
             return false;
         }
         let mountinfo =
@@ -1079,8 +1088,11 @@ fn playback_file_pin_keeps_original_after_file_and_directory_replacement() {
         online: true,
     };
     let pinned = pin_source_path(&track, &source).unwrap();
+    let claim = pinned.claim();
+    assert!(claim.reopen().is_some());
     fs::remove_file(&track.path).unwrap();
     fs::write(&track.path, b"replacement file").unwrap();
+    assert!(claim.reopen().is_none());
     assert_eq!(fs::read(pinned.path()).unwrap(), b"original card");
     fs::rename(&media, root.join("detached")).unwrap();
     fs::create_dir(&media).unwrap();

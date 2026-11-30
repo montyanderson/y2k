@@ -272,6 +272,43 @@ fn a_pause_keeps_the_stream_started_with_silence_and_play_continues_in_it() {
     checked(&clock, "pause");
 }
 
+/// A large sleeve on slow storage can outlast both the PCM queue and the hardware ring.
+#[test]
+fn a_slow_cover_read_cannot_interrupt_the_first_second_of_music() {
+    let clock = Arc::new(Mutex::new(Clock::default()));
+    let capture = Arc::clone(&clock);
+    let root = std::env::temp_dir().join(format!("reborn-slow-cover-{}", std::process::id()));
+    let (began, reading) = sync_channel(1);
+    let (release, held) = sync_channel(1);
+    let mut playback = Playback::with_cover_loader(
+        Observer::new(&root).unwrap(),
+        Box::new(move |_, _, _| {
+            let mut c = capture.lock().unwrap();
+            c.opens += 1;
+            c.open_now += 1;
+            Ok(Box::new(RealTimeSink(Arc::clone(&capture))))
+        }),
+        move |_| {
+            began.send(()).unwrap();
+            held.recv_timeout(Duration::from_secs(4)).unwrap();
+            None
+        },
+    )
+    .unwrap();
+    start(&mut playback, 1, fixture("cover-3s.mp3"), 0);
+    reading.recv_timeout(Duration::from_secs(2)).unwrap();
+    let before = clock.lock().unwrap().played;
+    thread::sleep(Duration::from_secs(1));
+    let played = clock.lock().unwrap().played - before;
+    release.send(()).unwrap();
+    assert!(
+        played >= f64::from(RATE) * 0.85,
+        "{played} frames during the read"
+    );
+    checked(&clock, "a blocked cover read");
+    playback.shutdown(2).unwrap();
+}
+
 /// Every song's cover reaches Now Playing early in the song, whatever its codec's block size
 /// (Y2Reborn #102, Y2Linux #98): 9.3.16 waited for 250 ms of queued audio, which the 8-block
 /// queue never holds with MP3 (1152 frames), AAC (1024) or Opus (960) blocks, and sent those

@@ -84,6 +84,9 @@ impl Runtime {
             self.held_since = None;
             self.seek_until = None;
             self.playback.stop_and_wait(self.model.generation)?;
+            if self.playback.reading_cover() {
+                return Err("sleep_preparation_busy".into());
+            }
             self.effect_inner(Effect::ScreenSleep)?;
             Ok::<(), String>(())
         })();

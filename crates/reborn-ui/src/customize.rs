@@ -130,7 +130,7 @@ fn hint(key: &str) -> Option<&'static str> {
         "audiobook_series" => "A series as one row that opens its books, in series order.",
         "fm_radio" => "Whether Radio shows FM. Turn it off on a player that receives no FM.",
         "choose:wheel_click" => "A soft tick through the speaker or wired headphones.",
-        "choose:haptics" => "A short buzz on each button press.",
+        "choose:haptics" => "Feel a short tick when turning the wheel or pressing a button.",
         _ => return None,
     })
 }
@@ -253,12 +253,12 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
                 (
                     Haptics::Light,
                     "Light",
-                    "A light tick on each button press.",
+                    "A light tick on wheel turns and button presses.",
                 ),
                 (
                     Haptics::Strong,
                     "Strong",
-                    "A firm tick on each button press.",
+                    "A firm tick on wheel turns and button presses.",
                 ),
             ]
             .map(|(v, name, meaning)| choice(name, meaning, s.haptics == v, Effect::SetHaptics(v)))

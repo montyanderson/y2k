@@ -31,12 +31,8 @@ fn unplugged_headphones_pause_and_say_so() {
     );
 }
 
-/// #28: a tick per press and per seek step of a held Previous/Next on a
-/// lit screen; none for the wheel (also its Now Playing seek) or a hold
-/// that seeks nothing (a station). In the dark (Customize > Buttons): one tick
-/// when a button acted, none for its repeats, the volume or Power.
 #[test]
-fn haptics_tick_for_presses_and_held_seek_steps_only() {
+fn haptics_follow_wheel_detents_and_button_actions_on_a_lit_screen() {
     let next = PhysicalControl::Next;
     assert!(input_ticks(true, NormalizedInput::Press(next), &[], false));
     assert!(!input_ticks(
@@ -80,12 +76,14 @@ fn haptics_tick_for_presses_and_held_seek_steps_only() {
     let back = NormalizedInput::Repeat(PhysicalControl::Previous);
     assert!(input_ticks(true, back, &[Action::SeekBackward], true));
     let wheel = NormalizedInput::WheelClockwise(1);
-    assert!(!input_ticks(
+    assert!(!input_ticks(false, wheel, &[], false));
+    assert!(input_ticks(
         true,
-        wheel,
-        &[Action::WheelClockwise(1)],
-        true
+        NormalizedInput::WheelCounterClockwise(4),
+        &[],
+        false
     ));
+    assert!(input_ticks(true, wheel, &[Action::WheelClockwise(1)], true));
     assert!(!input_ticks(
         true,
         NormalizedInput::Release(next),

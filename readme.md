@@ -18,8 +18,7 @@ skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's
 
 **Finding your music**
 - Home with Now Playing, Music, Playlists, Radio, Search and Settings (choose which, and in which order).
-- Artists, albums, songs, genres and folders from Internal Storage and the SD card; albums as **Cover Flow** or a
-  grid; covers from the album folder (`cover.jpg`, `folder.jpg`, …) or from the file.
+- Artists, albums, songs, genres and folders from Internal Storage and the SD card; albums in a list by default, with optional **Cover Flow**; covers from the album folder (`cover.jpg`, `folder.jpg`, …) or from the file.
 - Fast scrolling: turn the wheel quickly and long lists move several rows at a time; spin it and they jump letter
   by letter. Slow down or reverse for fine control.
 - On Now Playing, hold Centre to scrub. Turn the wheel to preview a time, press Centre to seek, or Back to cancel.
@@ -121,7 +120,10 @@ cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 Classic Light is the default skin. For a personal build with Helvetica, run the following on a Mac
 with Python and fontTools before copying the skins into the image. The script also accepts a path to
 a Helvetica TTC. The two extracted faces stay in the local checkout. Builds without them use the
-bundled Open Sans faces. Existing sessions keep their saved skin and wheel-click settings.
+bundled Open Sans faces. New sessions use strong wheel and button haptics, audible wheel clicks,
+and lists that jump directly between rows. Existing sessions keep their saved choices. Under
+Settings → Customize, Buttons controls Haptics and Wheel Click. Browsing controls Cover Flow and
+Smooth Scrolling.
 
 ```sh
 python3 tools/assets/extract_classic_helvetica.py

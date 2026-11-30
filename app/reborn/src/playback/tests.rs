@@ -962,6 +962,7 @@ fn stop_send_deadline_covers_a_full_command_queue() {
     let mut playback = Playback {
         decode,
         decoder: thread::current(),
+        reading_cover: Arc::new(AtomicBool::new(false)),
         sink,
         events,
         #[cfg(test)]
@@ -1001,6 +1002,7 @@ fn stop_with_unavailable_worker_fails_without_blocking() {
     let mut playback = Playback {
         decode,
         decoder: thread::current(),
+        reading_cover: Arc::new(AtomicBool::new(false)),
         sink,
         events,
         #[cfg(test)]
@@ -1920,6 +1922,7 @@ struct ClickDevice {
     played: Arc<AtomicU64>,
     stopped: Arc<AtomicBool>,
     pauses: Arc<Mutex<Vec<bool>>>,
+    cleared: Arc<AtomicU64>,
 }
 impl AudioSink for ClickDevice {
     fn parameters(&self) -> Parameters {
@@ -1947,6 +1950,7 @@ impl AudioSink for ClickDevice {
         Ok(n)
     }
     fn discard(&mut self) -> Result<(), String> {
+        self.cleared.fetch_add(1, Ordering::Relaxed);
         // Dropped: what was queued never plays.
         let played = self.played.load(Ordering::Relaxed) as usize;
         self.out.lock().unwrap().truncate(played);
@@ -2165,6 +2169,10 @@ fn wheel_clicks_without_a_song_open_the_output_once_and_a_song_plays_in_it() {
     // kept one named) and the start asks for it again.
     let kept = p.switch_and_wait(1).unwrap();
     assert_eq!(kept.as_ref(), Some(&wired));
+    assert!(
+        device.cleared.load(Ordering::Relaxed) > 0,
+        "the idle click PCM was prepared"
+    );
     p.start_with_gapless(LoadRequest {
         music_root: track().path.parent().unwrap().into(),
         track: track(),

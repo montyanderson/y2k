@@ -327,6 +327,10 @@ impl Ui {
             "smooth_scrolling" => Effect::SetSmoothScrolling(!m.settings.smooth_scrolling),
             k if k.starts_with("btn_") => self.button_select(m, k)?,
             "haptics" => Effect::SetHaptics(m.settings.haptics.next()),
+            crate::skin::STORAGE_USAGE_LAYOUT => {
+                Self::go(m, Screen::Storage, "usage");
+                Effect::None
+            }
             "wifi_share" => {
                 Self::go(m, Screen::SettingsLibrary, crate::SHARE);
                 Effect::None

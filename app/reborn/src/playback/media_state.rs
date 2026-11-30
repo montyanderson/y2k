@@ -67,57 +67,6 @@ pub(crate) fn open_cancelled(error: &str) -> bool {
 /// (before Beta 8.18) is decoded again and replaced.
 pub(crate) const ART_BYTES: usize = ART_SIZE * ART_SIZE * 4;
 
-pub(crate) fn publish_artwork(
-    cache: &std::path::Path,
-    track: &Track,
-    decoder: &mut BoundDecoder,
-) -> Option<Vec<u8>> {
-    let _ = std::fs::create_dir_all(cache);
-    if let Ok(entries) = std::fs::read_dir(cache) {
-        let mut files = entries
-            .filter_map(Result::ok)
-            .filter(|e| e.path().extension().is_some_and(|x| x == "rgba"))
-            .collect::<Vec<_>>();
-        files.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
-        let remove = files.len().saturating_sub(63);
-        for entry in files.into_iter().take(remove) {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-    // The folder's cover first, the embedded picture only when the folder has
-    // none (same order as the thumbnail worker). Only embedded pictures are
-    // cached here: a folder image can change without the track changing.
-    let Source::File(pinned) = &decoder._source else {
-        return None; // a station has no folder or embedded cover
-    };
-    if let Ok(folder) = pinned_folder_artwork(pinned) {
-        return Some(folder);
-    }
-    let path = cache.join(format!("{}-{}-{}.rgba", track.id, track.size, track.mtime));
-    let cached = decoder
-        .metadata
-        .artwork
-        .then(|| std::fs::metadata(&path).ok())
-        .flatten()
-        .filter(|meta| meta.len() == ART_BYTES as u64)
-        .and_then(|_| std::fs::read(&path).ok())
-        .filter(|b| b.len() == ART_BYTES);
-    let have_cached = cached.is_some();
-    let embedded = cached.or_else(|| {
-        decoder
-            .metadata
-            .artwork
-            .then(|| decoder.artwork(ART_SIZE as u32))
-            .and_then(Result::ok)
-    });
-    if let Some(bytes) = &embedded {
-        if !have_cached {
-            let _ = reborn_core::atomic_write(&path, bytes);
-        }
-    }
-    embedded
-}
-
 pub(crate) fn pinned_folder_artwork(
     source: &reborn_platform::storage::PinnedTrack,
 ) -> Result<Vec<u8>, String> {
