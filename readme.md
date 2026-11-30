@@ -1,18 +1,32 @@
-# Y2Reborn
-
-**The music player for the Innioasis Y2 running [Y2Linux](https://github.com/SchulzCode/Y2Linux).** Made for the
-click wheel: smooth at 60 frames per second, quick with large libraries, and it looks the way you want with seventeen
-skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's GPU and keeps its library in SQLite.
+# y2k
 
 <p align="center">
-  <img src="docs/images/reborn-hero.png" alt="Reborn's Home screen, Now Playing with its progress wave, and Cover Flow" width="100%">
+  <img src="docs/images/y2k/home.png" width="48%" alt="Home with a blue selection bar and square album artwork">
+  <img src="docs/images/y2k/albums.png" width="48%" alt="Albums listed with cover thumbnails and artist names">
+  <br>
+  <img src="docs/images/y2k/album-tracks.png" width="48%" alt="An album opened to Play All, Shuffle All and a numbered track list">
+  <img src="docs/images/y2k/scrub.png" width="48%" alt="Now Playing with a blue seek knob, elapsed time and time remaining">
 </p>
 
-> **Reborn comes with Y2Linux.** It has no installer of its own: install Y2Linux from its
-> **[latest release](https://github.com/SchulzCode/Y2Linux/releases/latest)** with the
-> [install guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/INSTALL.md), and Reborn updates together with
-> the system over Wi-Fi (Settings → System → Software Update). Reborn and Y2Linux share version numbers and the
-> `baseline-N` tags.
+## What changed from Reborn?
+
+**y2k** is a fork of [Reborn](https://github.com/SchulzCode/Y2Reborn), the click-wheel music player for the
+Innioasis Y2 running [Y2Linux](https://github.com/SchulzCode/Y2Linux). The changes below are relative to Reborn
+baseline 296. The screenshots show Classic Light with sample music from [y2k build 49c937be](https://github.com/montyanderson/y2k/commit/49c937be).
+
+- **Menus and artwork.** Classic Light is the default skin. Albums open to a numbered track list with song
+  durations. Home and Now Playing show the whole cover in a square frame, including the edges of wide artwork.
+- **Wheel feel.** A sustained fast spin jumps between letters in long alphabetical lists. Slow down or reverse
+  to step through individual rows. Fresh settings enable strong haptic ticks and audible clicks during playback,
+  and turn Smooth Scrolling off.
+- **Track seeking.** Hold Centre on Now Playing to bring up the seek bar. Turn the wheel to preview a position,
+  press Centre to jump there, or press Back to cancel.
+- **Album browsing.** Albums start in list view, with Cover Flow available in Settings. Sort by release year
+  to browse chronologically. The player keeps nearby cover thumbnails in memory as you scroll.
+- **Playback startup.** Cover loading runs separately from audio decoding. Starting a wired track clears
+  any silence queued after the last wheel click.
+
+Official Y2Linux releases ship upstream Reborn. [Y2Linux releases](https://github.com/SchulzCode/Y2Linux/releases/latest) · [Installation guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/INSTALL.md)
 
 ## What it does
 
@@ -58,28 +72,6 @@ skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's
   off, saved as layouts with Reborn Default always there to go back to.
 - A status bar with the clock, Wi-Fi, Bluetooth, a computer connection and the battery, and short messages when
   something happens.
-
-<p align="center">
-  <img src="docs/images/reborn-browse.png" alt="Music, an album page and live search results" width="100%">
-  <br><em>Music, an album and live search</em>
-</p>
-
-<p align="center">
-  <img src="docs/images/reborn-listen.png" alt="Internet radio, an audiobook playing and the Up Next queue" width="100%">
-  <br><em>Internet radio, an audiobook and Up Next</em>
-</p>
-
-<p align="center">
-  <img src="docs/images/reborn-settings.png" alt="Settings, the sound output page and a software update downloading" width="100%">
-  <br><em>Settings, where the sound goes, and an update over Wi-Fi</em>
-</p>
-
-<p align="center">
-  <img src="docs/images/reborn-skins.png" alt="Now Playing in eight of the nineteen skins" width="100%">
-  <br><em>Now Playing in eight of the nineteen skins</em>
-</p>
-
-*The pictures come from Reborn's own drawing code with sample music (`reborn-preview`, 1.0 Beta 9.2.13).*
 
 What is known not to work yet is listed in Y2Linux's
 [known issues](https://github.com/SchulzCode/Y2Linux/blob/main/readme.md#known-issues) and in
@@ -137,7 +129,7 @@ python3 tools/preview/render_previews.py OUT --output PNG_DIR
 ```
 
 The ARM binary is built only through Y2Linux's Buildroot, which provides the cross toolchain, sysroot, FFmpeg,
-SQLite, ALSA, D-Bus and Mesa. Check out this repository **next to** Y2Linux (`../Y2Reborn`);
+SQLite, ALSA, D-Bus and Mesa. Clone y2k into a folder named `Y2Reborn` **next to** `Y2Linux`;
 `tools/build/cross.sh` is what the Buildroot recipe calls. Host tests don't prove anything about the real Y2:
 display, audio and power behaviour need the device.
 
