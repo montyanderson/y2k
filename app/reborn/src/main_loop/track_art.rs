@@ -17,6 +17,23 @@ pub(super) fn job(model: &AppModel, track: &Track, thumb: u64, cache: PathBuf) -
     }
 }
 
+/// Albums uses the first online music track for each album and album artist. Use that
+/// same track so a prepared file has the exact revision the list will ask for.
+pub(super) fn prepare_scanned(rt: &mut Runtime) {
+    let Some(worker) = &mut rt.thumbs else { return };
+    let model = &rt.model;
+    let cache = rt.root.join("cache");
+    let mut seen = HashSet::new();
+    let albums = model
+        .library
+        .tracks
+        .iter()
+        .filter(|t| t.is_music() && seen.insert((&t.album, &t.album_artist)))
+        .map(|t| job(model, t, reborn_ui::art_key(t), cache.clone()));
+    worker.forget_failures();
+    worker.prepare(albums);
+}
+
 /// Tells the restored song's request from Cover Flow's, which is filed under the album's key
 /// (`art_key`) too: a reply is told apart by its key alone.
 const RESTORED: u64 = 1 << 62;

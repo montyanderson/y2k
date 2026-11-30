@@ -1,5 +1,7 @@
 //! Library thumbnails: bounded background decoding with an on-disk cache.
 //! Native decoding never runs on the UI thread.
+#[path = "artwork/ram.rs"]
+mod ram;
 use reborn_core::Track;
 use reborn_graphics::{ART_SIZE, THUMB_SIZE};
 use reborn_media::{external_artwork, folder_artwork_candidates, Cancel, MediaFile};
@@ -107,8 +109,6 @@ impl Key {
 /// What supplies a picture: a track's cover or a downloaded station logo.
 pub enum Art {
     Track(Key),
-    // The benchmark build shares this file and decodes covers only.
-    #[allow(dead_code)]
     Logo(PathBuf),
 }
 impl From<Key> for Art {
@@ -167,19 +167,29 @@ pub struct Job {
 pub struct Reply {
     pub thumb: u64,
     /// A full-resolution (`ART_SIZE`) cover for Cover Flow's centre, not a thumbnail.
-    #[allow(dead_code)]
     pub full: bool,
     /// `THUMB_SIZE` RGBA, square (the look shapes it), or `None` when the track has no cover.
     pub rgba: Option<Vec<u8>>,
     pub decode_ms: f64,
     pub cache_hit: bool,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Work {
+    FullCover,
+    Thumbnail,
+    Prepare,
+}
+
 #[derive(Default)]
 struct Shared {
     queue: VecDeque<Job>,
     /// Cover Flow's centre cover at full resolution; the latest request wins.
     cover: Option<Job>,
-    current: Option<u64>,
+    prepare: VecDeque<Job>,
+    prepare_paused: bool,
+    generation: u64,
+    ram: ram::Covers,
+    current: Option<(u64, Work)>,
     stop: bool,
     /// Replies sent and not yet taken by the player, by cover and whether it
     /// is a full-resolution one. Such a cover is not decoded again: while the
@@ -202,6 +212,7 @@ pub struct Worker {
     shared: Arc<(Mutex<Shared>, Condvar)>,
     replies: Receiver<Reply>,
     failed: HashSet<u64>,
+    ready: VecDeque<(u64, Arc<[u8]>)>,
 }
 impl Worker {
     pub fn spawn(notify: impl Fn() + Send + 'static) -> Result<Self, std::io::Error> {
@@ -215,32 +226,64 @@ impl Worker {
             shared,
             replies,
             failed: HashSet::new(),
+            ready: VecDeque::new(),
         })
     }
     /// Replace the queue with the thumbnails the screen shows now, most
     /// important first. Work that already failed is not retried until
     /// `forget_failures`; the job being decoded finishes regardless.
-    pub fn want(&mut self, jobs: Vec<Job>) {
+    /// Returns true when pixels are ready in RAM for the next display pass.
+    pub fn want(&mut self, jobs: Vec<Job>) -> bool {
         let (lock, wake) = &*self.shared;
         let Ok(mut shared) = lock.lock() else {
-            return;
+            return false;
         };
-        let current = shared.current;
-        let queue = jobs
-            .into_iter()
-            .filter(|job| {
-                !self.failed.contains(&job.thumb)
-                    && Some(job.thumb) != current
-                    && !shared.unread.contains_key(&(job.thumb, false))
-            })
-            .collect();
-        shared.queue = queue;
+        shared.queue.clear();
+        self.ready.clear();
+        for job in jobs {
+            if self.failed.contains(&job.thumb)
+                || shared.unread.contains_key(&(job.thumb, false))
+                || shared.current == Some((job.thumb, Work::Thumbnail))
+            {
+                continue;
+            }
+            if let Some(rgba) = shared.ram.get(&job) {
+                self.ready.push_back((job.thumb, rgba));
+            } else {
+                shared.queue.push_back(job);
+            }
+        }
         if !shared.queue.is_empty() {
             wake.notify_one();
         }
+        !self.ready.is_empty()
     }
+
+    /// Fill spare disk-cache slots after a scan. Foreground requests take precedence
+    /// between albums and only those requests send pixels to the renderer.
+    pub fn prepare(&mut self, albums: impl Iterator<Item = Job>) {
+        let reclaimable = self.shared.0.lock().map_or(0, |s| s.ram.len());
+        let slots = ram::capacity(reclaimable);
+        let queue = albums.take(CACHE_LIMIT.max(slots)).collect();
+        self.replace_preparation(queue, slots);
+    }
+
+    pub fn discard_preparation(&mut self) {
+        self.replace_preparation(VecDeque::new(), 0);
+    }
+
+    fn replace_preparation(&mut self, queue: VecDeque<Job>, slots: usize) {
+        self.ready.clear();
+        let (lock, wake) = &*self.shared;
+        if let Ok(mut shared) = lock.lock() {
+            shared.prepare = queue;
+            shared.generation = shared.generation.wrapping_add(1);
+            shared.ram.reset(slots);
+            wake.notify_one();
+        }
+    }
+
     /// Decode one cover at full resolution before any queued thumbnail.
-    #[allow(dead_code)]
     pub fn want_cover(&mut self, job: Job) {
         let (lock, wake) = &*self.shared;
         let Ok(mut shared) = lock.lock() else {
@@ -252,19 +295,34 @@ impl Worker {
         }
     }
     /// The next reply, if one is waiting; its cover may be asked for again.
-    #[allow(dead_code)]
-    pub fn try_reply(&self) -> Option<Reply> {
-        let reply = self.replies.try_recv().ok()?;
+    pub fn try_reply(&mut self) -> Option<Reply> {
+        let Ok(reply) = self.replies.try_recv() else {
+            return self.ready_reply();
+        };
         self.taken(&reply);
         Some(reply)
     }
     /// Wait up to `wait` for the next reply.
-    #[allow(dead_code)]
-    pub fn reply_within(&self, wait: std::time::Duration) -> Option<Reply> {
+    #[allow(dead_code)] // The benchmark waits for replies synchronously.
+    pub fn reply_within(&mut self, wait: std::time::Duration) -> Option<Reply> {
+        if let Some(reply) = self.try_reply() {
+            return Some(reply);
+        }
         let reply = self.replies.recv_timeout(wait).ok()?;
         self.taken(&reply);
         Some(reply)
     }
+    fn ready_reply(&mut self) -> Option<Reply> {
+        let (thumb, pixels) = self.ready.pop_front()?;
+        Some(Reply {
+            thumb,
+            full: false,
+            rgba: Some(pixels.to_vec()),
+            cache_hit: true,
+            decode_ms: 0.,
+        })
+    }
+
     fn taken(&self, reply: &Reply) {
         let (lock, _) = &*self.shared;
         if let Ok(mut shared) = lock.lock() {
@@ -277,14 +335,11 @@ impl Worker {
             }
         }
     }
-    // Used by the player; the benchmark build shares this file without them.
-    #[allow(dead_code)]
     pub fn record_failure(&mut self, thumb: u64) {
         if self.failed.len() < 4096 {
             self.failed.insert(thumb);
         }
     }
-    #[allow(dead_code)]
     pub fn forget_failures(&mut self) {
         self.failed.clear();
     }
@@ -294,8 +349,17 @@ impl Worker {
         lock.lock().is_ok_and(|mut shared| {
             shared.queue.clear();
             shared.cover = None;
+            shared.prepare_paused = true;
             shared.current.is_none()
         })
+    }
+    /// Continue preparing the library after a sleep or a refused sleep request.
+    pub fn resume(&mut self) {
+        let (lock, wake) = &*self.shared;
+        if let Ok(mut shared) = lock.lock() {
+            shared.prepare_paused = false;
+            wake.notify_one();
+        }
     }
 }
 impl Drop for Worker {
@@ -425,124 +489,161 @@ fn touch(path: &Path) {
     }
 }
 
+/// Recount on the first job and after scanning: Clear Cache may have freed disk slots.
+fn count_cached(cache: &Path) -> usize {
+    std::fs::read_dir(cache)
+        .map(|d| {
+            d.flatten()
+                .filter(|e| {
+                    let name = e.file_name();
+                    let name = name.to_string_lossy();
+                    if LEGACY_THUMB_PREFIXES.iter().any(|p| name.starts_with(p)) {
+                        let _ = std::fs::remove_file(e.path());
+                        return false;
+                    }
+                    name.starts_with(THUMB_PREFIX)
+                })
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+impl Shared {
+    fn next_job(&mut self) -> Option<(Job, Work)> {
+        self.cover
+            .take()
+            .map(|j| (j, Work::FullCover))
+            .or_else(|| self.queue.pop_front().map(|j| (j, Work::Thumbnail)))
+            .or_else(|| {
+                if self.prepare_paused {
+                    return None;
+                }
+                self.prepare.pop_front().map(|j| (j, Work::Prepare))
+            })
+    }
+}
+
 fn run(shared: &(Mutex<Shared>, Condvar), publish: impl Fn(Reply) -> bool) {
+    reborn_platform::lower_thread_priority();
     let (lock, wake) = shared;
-    // Counted on the first job; every job names the same cache directory.
-    let mut cached = 0usize;
-    let mut counted = false;
+    let mut count = None;
+    let mut generation = 0;
     loop {
-        let (job, full) = {
-            let Ok(mut guard) = lock.lock() else {
-                return;
-            };
+        let (job, work, keep_pixels) = {
+            let Ok(mut guard) = lock.lock() else { return };
             loop {
                 if guard.stop {
                     return;
                 }
-                if let Some(job) = guard.cover.take() {
-                    guard.current = Some(job.thumb);
-                    break (job, true);
+                if let Some((job, work)) = guard.next_job() {
+                    if guard.generation != generation {
+                        generation = guard.generation;
+                        count = None;
+                    }
+                    guard.current = Some((job.thumb, work));
+                    break (job, work, guard.ram.has_room());
                 }
-                if let Some(job) = guard.queue.pop_front() {
-                    guard.current = Some(job.thumb);
-                    break (job, false);
-                }
-                guard = match wake.wait(guard) {
-                    Ok(g) => g,
-                    Err(_) => return,
-                };
+                let Ok(next) = wake.wait(guard) else { return };
+                guard = next;
             }
         };
-        if !counted {
-            counted = true;
-            cached = std::fs::read_dir(&job.cache)
-                .map(|d| {
-                    d.flatten()
-                        .filter(|e| {
-                            let name = e.file_name();
-                            let name = name.to_string_lossy();
-                            if LEGACY_THUMB_PREFIXES.iter().any(|p| name.starts_with(p)) {
-                                let _ = std::fs::remove_file(e.path());
-                                return false;
-                            }
-                            name.starts_with(THUMB_PREFIX)
-                        })
-                        .count()
-                })
-                .unwrap_or(0);
-        }
         let started = std::time::Instant::now();
-        if full {
-            let rgba = Cancel::new()
-                .ok()
-                .and_then(|cancel| isolated(|| job.art.load(ART_SIZE, &cancel)).ok().flatten());
-            if let Ok(mut guard) = lock.lock() {
-                guard.current = None;
-                *guard.unread.entry((job.thumb, true)).or_insert(0) += 1;
-            }
-            let reply = Reply {
-                thumb: job.thumb,
-                full: true,
-                rgba,
-                decode_ms: started.elapsed().as_secs_f64() * 1000.,
-                cache_hit: false,
-            };
-            if !publish(reply) {
-                return;
-            }
-            continue;
-        }
-        let path = cache_path(&job);
-        let hit = std::fs::read(&path)
-            .ok()
-            .filter(|bytes| bytes.len() == CACHED_BYTES);
-        let (rgba, cache_hit) = match hit {
-            Some(bytes) => {
-                touch(&path);
-                (reborn_ui::art::thumbnail(&decode_420(&bytes)), true)
-            }
-            None => {
-                let cancel = Cancel::new().ok();
-                // A bug on one odd picture costs its cover, not the player.
-                let cover = cancel.and_then(|cancel| {
-                    isolated(|| job.art.load(THUMB_SIZE, &cancel))
-                        .ok()
-                        .flatten()
-                });
-                let rgba = cover.as_deref().and_then(reborn_ui::art::thumbnail);
-                if let (Some(cover), Some(_)) = (&cover, &rgba) {
-                    if cached >= CACHE_LIMIT {
-                        cached -= evict(&job.cache, CACHE_EVICT).min(cached);
-                    }
-                    if cached < CACHE_LIMIT {
-                        let temp = path.with_extension("tmp");
-                        if std::fs::write(&temp, encode_420(cover)).is_ok()
-                            && std::fs::rename(&temp, &path).is_ok()
-                        {
-                            cached += 1;
-                        } else {
-                            let _ = std::fs::remove_file(&temp);
-                        }
-                    }
-                }
-                (rgba, false)
-            }
+        let full = work == Work::FullCover;
+        let (mut rgba, cache_hit) = if full {
+            (decode(&job, ART_SIZE), false)
+        } else {
+            let cached = count.get_or_insert_with(|| count_cached(&job.cache));
+            thumbnail(&job, work, cached, keep_pixels, |temp, path| {
+                // A source switch or Clear Cache can happen during a decode. Serialize only
+                // the final rename with invalidation, after writing the temporary file.
+                lock.lock().is_ok_and(|state| {
+                    state.generation == generation && std::fs::rename(temp, path).is_ok()
+                })
+            })
         };
         if let Ok(mut guard) = lock.lock() {
             guard.current = None;
-            *guard.unread.entry((job.thumb, false)).or_insert(0) += 1;
+            if !full && guard.ram.enabled() && guard.generation == generation {
+                let pixels = if work == Work::Prepare {
+                    rgba.take().map(Arc::from)
+                } else {
+                    rgba.as_deref().map(Arc::from)
+                };
+                if let Some(pixels) = pixels {
+                    guard.ram.insert(&job, pixels, work == Work::Thumbnail);
+                }
+            }
+            if work != Work::Prepare {
+                *guard.unread.entry((job.thumb, full)).or_insert(0) += 1;
+            }
         }
-        let reply = Reply {
-            thumb: job.thumb,
-            full: false,
-            rgba,
-            decode_ms: started.elapsed().as_secs_f64() * 1000.,
-            cache_hit,
-        };
-        if !publish(reply) {
+        if work != Work::Prepare
+            && !publish(Reply {
+                thumb: job.thumb,
+                full,
+                rgba,
+                cache_hit,
+                decode_ms: started.elapsed().as_secs_f64() * 1000.,
+            })
+        {
             return;
         }
     }
+}
+
+fn decode(job: &Job, side: usize) -> Option<Vec<u8>> {
+    let cancel = Cancel::new().ok()?;
+    isolated(|| job.art.load(side, &cancel)).ok().flatten()
+}
+
+fn thumbnail(
+    job: &Job,
+    work: Work,
+    cached: &mut usize,
+    keep_pixels: bool,
+    install: impl FnOnce(&Path, &Path) -> bool,
+) -> (Option<Vec<u8>>, bool) {
+    let prepare = work == Work::Prepare;
+    if prepare && !keep_pixels && *cached >= CACHE_LIMIT {
+        return (None, false);
+    }
+    let path = cache_path(job);
+    if prepare && !keep_pixels {
+        if path
+            .metadata()
+            .is_ok_and(|m| m.len() == CACHED_BYTES as u64)
+        {
+            return (None, true);
+        }
+    } else if let Ok(bytes) = std::fs::read(&path) {
+        if bytes.len() == CACHED_BYTES {
+            if !prepare {
+                touch(&path);
+            }
+            return (Some(decode_420(&bytes)), true);
+        }
+    }
+    let Some(cover) = decode(job, THUMB_SIZE).filter(|c| c.len() == THUMB_SIZE * THUMB_SIZE * 4)
+    else {
+        return (None, false);
+    };
+    if !prepare && *cached >= CACHE_LIMIT {
+        *cached -= evict(&job.cache, CACHE_EVICT).min(*cached);
+    }
+    if *cached < CACHE_LIMIT {
+        let temp = path.with_extension("tmp");
+        if std::fs::write(&temp, encode_420(&cover)).is_ok() && install(&temp, &path) {
+            *cached += 1;
+        } else {
+            let _ = std::fs::remove_file(&temp);
+        }
+    }
+    let rgba = if prepare && !keep_pixels {
+        None
+    } else {
+        reborn_ui::art::thumbnail(&cover)
+    };
+    (rgba, false)
 }
 
 fn load(key: &Key, source: &PinnedTrack, side: usize, cancel: &Cancel) -> (Option<Vec<u8>>, bool) {
@@ -712,6 +813,62 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn a_scan_prepares_the_first_browse_as_a_disk_hit_without_uploading() {
+        use std::time::{Duration, Instant};
+        let root = std::env::temp_dir().join(format!("reborn-art-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("cache")).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures/tone.flac");
+        std::fs::copy(fixture, root.join("song.flac")).unwrap();
+        std::fs::write(root.join("cover.png"), RED).unwrap();
+        let track = fixture_track(&root, "song.flac", 1, false);
+        let album = job(&root, &track, 7);
+        let path = cache_path(&album);
+        let mut worker = Worker::spawn(|| {}).unwrap();
+        assert!(worker.quiesce());
+        worker.replace_preparation(VecDeque::from([album]), 1);
+        let (lock, _) = &*worker.shared;
+        assert!(lock.lock().unwrap().next_job().is_none());
+        worker.resume();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !path.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(path.metadata().unwrap().len(), CACHED_BYTES as u64);
+        assert!(worker.try_reply().is_none());
+        // The rename can precede publication in RAM by one lock acquisition.
+        loop {
+            let shared = worker.shared.0.lock().unwrap();
+            if shared.current.is_none() {
+                break;
+            }
+            drop(shared);
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert!(
+            worker.want(vec![job(&root, &track, 7)]),
+            "ready on the calling thread"
+        );
+        let memory = worker.try_reply().unwrap();
+        assert!(memory.cache_hit && memory.rgba.is_some());
+        worker.discard_preparation();
+        assert!(!worker.want(vec![job(&root, &track, 7)]));
+        assert!(
+            worker
+                .reply_within(Duration::from_secs(10))
+                .unwrap()
+                .cache_hit
+        );
+        drop(worker);
+        let mut restarted = Worker::spawn(|| {}).unwrap();
+        let first = reply(&mut restarted, job(&root, &track, 7));
+        assert!(first.cache_hit);
+        assert_eq!(first.rgba.unwrap().len(), THUMB_SIZE * THUMB_SIZE * 4);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn missing_or_changed_covers_report_failure_and_are_not_retried() {
         let root = std::env::temp_dir().join(format!("reborn-thumbs-bad-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -734,18 +891,30 @@ mod tests {
         let track = fixture_track(&root, "song.flac", 1, true);
         let key = Key::new(&track, None, &root);
         let source = key.pin().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(2));
         let modified = std::fs::metadata(root.join("song.flac"))
             .unwrap()
             .modified()
             .unwrap();
         let mut bytes = std::fs::read(root.join("song.flac")).unwrap();
         bytes[0] ^= 1;
-        std::fs::write(root.join("song.flac"), bytes).unwrap();
-        std::fs::File::open(root.join("song.flac"))
-            .unwrap()
-            .set_times(std::fs::FileTimes::new().set_modified(modified))
-            .unwrap();
+        // ctime may advance only once per kernel tick. Ensure the edit actually has a
+        // distinct ctime before testing freshness with the original size and mtime.
+        use std::os::unix::fs::MetadataExt;
+        let path = root.join("song.flac");
+        let file = std::fs::File::open(&path).unwrap();
+        let stamp = |m: std::fs::Metadata| (m.ctime(), m.ctime_nsec());
+        let before = stamp(file.metadata().unwrap());
+        let started = std::time::Instant::now();
+        loop {
+            std::fs::write(&path, &bytes).unwrap();
+            file.set_times(std::fs::FileTimes::new().set_modified(modified))
+                .unwrap();
+            if stamp(file.metadata().unwrap()) != before {
+                break;
+            }
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         assert!(!source.is_current());
         assert!(key.load_cover(ART_SIZE, &Cancel::new().unwrap()).is_none());
         drop(worker);

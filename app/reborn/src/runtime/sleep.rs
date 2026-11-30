@@ -66,7 +66,7 @@ impl Runtime {
         let scan_ready = self.scanner.quiesce();
         let art_ready = self.thumbs.as_mut().is_none_or(|worker| worker.quiesce());
         if !scan_ready || !art_ready {
-            self.scanner.resume();
+            self.resume_storage_workers();
             self.background.update(
                 &self.model.settings.music_directory,
                 &self.model.sources,
@@ -88,7 +88,7 @@ impl Runtime {
             Ok::<(), String>(())
         })();
         if let Err(error) = prepared {
-            self.scanner.resume();
+            self.resume_storage_workers();
             self.background.update(
                 &self.model.settings.music_directory,
                 &self.model.sources,
@@ -101,13 +101,20 @@ impl Runtime {
         Ok(json!({"sleep_ready":true,"screen_off":self.model.screen_off}))
     }
 
+    fn resume_storage_workers(&mut self) {
+        self.scanner.resume();
+        if let Some(worker) = &mut self.thumbs {
+            worker.resume();
+        }
+    }
+
     pub(crate) fn restore_sleep(&mut self, dark: bool) -> Result<Value, String> {
         // A failed display restore must also discard the wake gesture before
         // input is accepted again, so its release cannot request another sleep.
         self.input_resume = true;
         self.sleep_prepared = false;
         self.sleep_prepared_since = None;
-        self.scanner.resume();
+        self.resume_storage_workers();
         self.background.update(
             &self.model.settings.music_directory,
             &self.model.sources,

@@ -110,6 +110,15 @@ shown are removed (a shown file's time is refreshed at most once a day). Older
 `thumb-`/`thumb2-` files are removed once. Recommended covers for users: square,
 at least 180×180 (300–600 px JPEG is plenty).
 
+After a library scan, the player prepares album thumbnails in the background. Visible
+covers and the full-size Cover Flow request go first. The player also loads decoded
+128×128 covers into RAM when opening an existing library. Each costs 64 KiB. The
+pixel budget is one quarter of available memory. For example, with 256 MiB available,
+1,024 covers fit. A library within the budget can keep every album cover in RAM.
+Larger libraries keep recently requested covers in RAM and reuse the disk cache for
+the rest. A rescan rechecks folder artwork, including edits to a standalone cover
+file. **Settings → Library → Clear Cache** discards both caches.
+
 ## Host verification of the GL path
 
 `tools/preview/gles_compare.py` renders every preview quad list through the

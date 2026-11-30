@@ -23,6 +23,26 @@ pub mod whats_new;
 pub mod wifi;
 pub mod workload;
 
+/// Memory available for new allocations. Older kernels expose only the free pages.
+pub fn available_memory_kib() -> usize {
+    std::fs::read_to_string("/proc/meminfo").map_or(0, |info| mem_available(&info))
+}
+
+fn mem_available(info: &str) -> usize {
+    let kib = |name| {
+        info.lines().find_map(|line| {
+            line.strip_prefix(name)?
+                .split_whitespace()
+                .next()?
+                .parse::<usize>()
+                .ok()
+        })
+    };
+    kib("MemAvailable:")
+        .or_else(|| kib("MemFree:"))
+        .unwrap_or(0)
+}
+
 /// How a thread is scheduled against the rest of the player.
 enum ThreadClass {
     /// Yields to playback and the UI: nice 10.
@@ -79,3 +99,17 @@ pub use native::{
     evdev_monotonic_clock, filesystem_uuid, free_bytes, install_signals, monotonic_seconds, space,
     stop_requested,
 };
+
+#[cfg(test)]
+mod memory_tests {
+    use super::mem_available;
+    #[test]
+    fn prefers_available_memory_and_accepts_older_kernels() {
+        assert_eq!(
+            mem_available("MemFree: 512 kB\nMemAvailable: 2048 kB"),
+            2048
+        );
+        assert_eq!(mem_available("MemFree: 512 kB"), 512);
+        assert_eq!(mem_available(""), 0);
+    }
+}

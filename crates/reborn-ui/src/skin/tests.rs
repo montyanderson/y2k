@@ -420,6 +420,42 @@ fn album_list_scrolls_into_preloaded_artwork_in_both_directions() {
     assert!(text_only.take_wanted_thumbs().is_empty());
 }
 
+#[test]
+fn classic_album_list_keeps_prefetched_covers_when_scrolling_in_year_order() {
+    use reborn_core::{Action, AlbumOrder, AlbumView};
+
+    let mut ui = skinned(classic());
+    ui.ui_motion = false;
+    let mut tracks = library(30);
+    for (i, t) in tracks.iter_mut().enumerate() {
+        t.album = format!("Album {i:02}");
+        t.year = 2000 - i as u16;
+    }
+    let mut m = model(Screen::Albums);
+    m.settings.album_view = AlbumView::Grid;
+    m.settings.album_order = AlbumOrder::Year;
+    m.navigation.focus = 14;
+    m.navigation.scroll = 10;
+    let rows = ui.visible_count(&m, &tracks);
+    assert_eq!(rows, 5);
+    ui.draw(&m, &tracks, false);
+    let requests = ui.take_wanted_thumbs();
+    let visible: Vec<_> = requests.iter().take(rows).map(|&(_, at)| at).collect();
+    assert_eq!(visible, [19, 18, 17, 16, 15]);
+    ui.set_resident_thumbs(requests.into_iter().map(|(key, _)| key));
+    for (action, steps) in [(Action::NavigateDown, 1), (Action::NavigateUp, 6)] {
+        for _ in 0..steps {
+            ui.action(&mut m, &tracks, action);
+        }
+        let frame = ui.draw(&m, &tracks, false);
+        assert_eq!(crate::focus_target_count(&frame), 1);
+        let covers = frame
+            .iter()
+            .filter(|q| matches!(q.tex, reborn_graphics::Tex::Thumb(_)));
+        assert_eq!(covers.count(), rows);
+    }
+}
+
 /// Y2Reborn #131: a film plays on Now Playing in every skin, as Reborn draws it: the picture on
 /// black, untinted, also in a skin with its own Now Playing layout.
 #[test]

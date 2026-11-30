@@ -153,6 +153,9 @@ impl Runtime {
 
     /// `Effect::ClearCache`.
     pub(crate) fn on_clear_cache(&mut self) -> Result<(), String> {
+        if let Some(worker) = &mut self.thumbs {
+            worker.discard_preparation();
+        }
         let removed = clear_cache(&self.root.join("cache"));
         self.art = false;
         self.dirty.mark_render();

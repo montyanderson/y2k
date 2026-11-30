@@ -530,6 +530,7 @@ pub(crate) fn run() -> Result<(), String> {
         first_frame_presented,
         first_interactive_presented,
         initial_library_ready,
+        prepare_scanned_art: true,
         initial_platform_ready,
         seek_ticked,
         workload_tick,
@@ -816,6 +817,7 @@ pub(crate) struct MainLoop {
     first_frame_presented: bool,
     first_interactive_presented: bool,
     initial_library_ready: bool,
+    prepare_scanned_art: bool,
     initial_platform_ready: bool,
     seek_ticked: Option<Instant>,
     workload_tick: Instant,
@@ -860,6 +862,15 @@ impl MainLoop {
         self.playback_events(rt);
         self.scan_results(rt);
         self.query_results(rt);
+        if self.prepare_scanned_art
+            && self.initial_library_ready
+            && rt.query.is_none()
+            && !rt.model.library.scanning
+            && !rt.sleep_prepared
+        {
+            self.prepare_scanned_art = false;
+            track_art::prepare_scanned(rt);
+        }
         self.wifi_and_replies(rt);
         self.bluetooth(rt);
         self.transport_epoch(rt);
@@ -1007,8 +1018,8 @@ impl MainLoop {
                         }
                     }
                 }
-                if !jobs.is_empty() {
-                    worker.want(jobs);
+                if !jobs.is_empty() && worker.want(jobs) {
+                    self.server.wake();
                 }
                 // The playing station's logo becomes Now Playing's picture.
                 if !rt.art {
@@ -1521,6 +1532,7 @@ impl MainLoop {
             }
             match result {
                 Ok(stats) if stats.complete => {
+                    self.prepare_scanned_art = true;
                     rt.model
                         .apply(Event::LibraryScanFinished(reborn_core::ScanSummary {
                             discovered: stats.discovered,
@@ -2075,6 +2087,7 @@ impl MainLoop {
                     rt.ui.invalidate_catalog();
                     if let Some(worker) = &mut rt.thumbs {
                         worker.forget_failures();
+                        worker.discard_preparation();
                     }
                     track_art::sources_changed(&mut rt.resume_art);
                     if g != rt.model.generation {
