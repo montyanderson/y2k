@@ -1,8 +1,11 @@
 # Current Reborn state on the Y2
 
-The personal Classic Light build opens albums as track lists. Strong haptics and audible wheel clicks are on by
+The y2k firmware opens albums as track lists. Strong haptics and audible wheel clicks are on by
 default. Cover Flow and Smooth Scrolling start off. Hold Centre on Now Playing to scrub with the volume-style
 bar. Artwork fits inside a square, and the playback worker loads covers independently of the audio decoder.
+
+The built-in theme is named **y2k**. Its standalone ZIP also loads in stock Reborn. The public firmware
+uses X.Org Helvetica and a preserve-data scatter for Y2Linux baseline 296. [Release checks](validation/CLASSIC-LIGHT-NANO.md)
 
 ## Skin engine: turning, sprite sheets, bar fills, screen and volume conditions, icons, gliding lists
 

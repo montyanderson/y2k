@@ -171,7 +171,7 @@ fn skinned(skin: Skin) -> Ui {
 #[test]
 fn the_classic_skin_compiles_cleanly_and_fits_its_atlas() {
     let skin = classic();
-    assert_eq!(skin.name, "Classic Light");
+    assert_eq!(skin.name, "y2k");
     assert!(skin.warnings.is_empty(), "{:?}", skin.warnings);
     for key in [
         "home",

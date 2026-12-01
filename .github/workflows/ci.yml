@@ -2,8 +2,7 @@
 # rules ask for (AGENTS.md): formatting, clippy without a warning, the tests, and Y2Linux's platform gate
 # (the code-quality ratchet over both repositories, the platform's golden tests and Reborn's contract test).
 #
-# The same file lives in Y2Reborn and Y2Linux. The repository the run belongs to is checked out at the change
-# under test, the other one at its main branch, side by side as the scripts expect.
+# Test this fork alongside the Y2Linux revision used for its firmware.
 #
 # Two jobs run in parallel:
 #   reborn    fmt, clippy, tests of the Y2Reborn workspace (needs FFmpeg, built once and cached).
@@ -32,8 +31,6 @@ env:
   # No incremental state and no debug info: a much smaller target/ (it is cached) and faster links.
   CARGO_INCREMENTAL: '0'
   CARGO_PROFILE_DEV_DEBUG: '0'
-  # The repository this run belongs to is checked out at the change; the other one at main.
-  THIS_IS_REBORN: ${{ endsWith(github.repository, '/Y2Reborn') }}
   # A run that may save caches (not a pull request: its cache would only serve that pull request).
   SAVES_CACHE: ${{ github.event_name != 'pull_request' }}
 
@@ -45,13 +42,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: ${{ env.THIS_IS_REBORN == 'true' && github.repository || 'SchulzCode/Y2Reborn' }}
-          ref: ${{ env.THIS_IS_REBORN == 'true' && github.ref || 'main' }}
           path: Y2Reborn
       - uses: actions/checkout@v4
         with:
-          repository: ${{ env.THIS_IS_REBORN == 'true' && 'SchulzCode/Y2Linux' || github.repository }}
-          ref: ${{ env.THIS_IS_REBORN == 'true' && 'main' || github.ref }}
+          repository: SchulzCode/Y2Linux
+          ref: 7cdd8b8ed3be620f9aeac00d15dc2e5e2b579790 # baseline-296
           path: Y2Linux
 
       - name: Packages
@@ -144,14 +139,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: ${{ env.THIS_IS_REBORN == 'true' && github.repository || 'SchulzCode/Y2Reborn' }}
-          ref: ${{ env.THIS_IS_REBORN == 'true' && github.ref || 'main' }}
           path: Y2Reborn
       # The whole history: record-compat.py compares with the last `release:` commit.
       - uses: actions/checkout@v4
         with:
-          repository: ${{ env.THIS_IS_REBORN == 'true' && 'SchulzCode/Y2Linux' || github.repository }}
-          ref: ${{ env.THIS_IS_REBORN == 'true' && 'main' || github.ref }}
+          repository: SchulzCode/Y2Linux
+          ref: 7cdd8b8ed3be620f9aeac00d15dc2e5e2b579790 # baseline-296
           path: Y2Linux
           fetch-depth: 0
 

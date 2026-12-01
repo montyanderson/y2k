@@ -1,0 +1,90 @@
+name: Release y2k
+
+on:
+  push:
+    tags: ['y2k-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify both ZIPs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install image verification tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y qemu-user-static e2fsprogs zip unzip
+
+      - name: Fetch and verify pinned inputs
+        run: bash tools/release/fetch-inputs.sh "$RUNNER_TEMP/inputs"
+
+      - name: Build the standalone and built-in themes
+        run: python3 tools/release/theme.py "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/release"
+
+      - name: Cross-compile the ARM player and media bridge
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          docker run --rm --workdir /src \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/inputs,dst=/inputs,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/bin,dst=/output" \
+            rust:1.99.0-bookworm@sha256:114c7a4425406451c2866b6aafe69fe29b1b298832db1277d411ac73c82d04d6 \
+            bash tools/release/build-toolchain.sh "$GITHUB_SHA"
+
+      - name: Assemble and smoke-test the preserve-data update
+        run: bash tools/release/firmware.sh "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/bin" "$RUNNER_TEMP/release" "$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: y2k-release
+          path: |
+            ${{ runner.temp }}/release/y2k-theme.zip
+            ${{ runner.temp }}/release/y2k-preserve-data.zip
+            ${{ runner.temp }}/release/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/y2k-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: y2k-release
+          path: release
+
+      - name: Publish verified downloads
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum --check SHA256SUMS
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" != true ]]; then
+              echo "Release $TAG has already been published." >&2
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --verify-tag --draft --title "y2k ${TAG#y2k-v}" \
+              --notes 'Download **y2k-theme.zip** for the standalone stock Reborn skin. Download **y2k-preserve-data.zip** to upgrade a Y2 already running Reborn on Y2Linux. Back up your player and follow INSTALL.txt inside the firmware ZIP.'
+          fi
+          gh release upload "$TAG" y2k-theme.zip y2k-preserve-data.zip SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false --latest

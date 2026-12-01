@@ -1,0 +1,17 @@
+y2k for the Innioasis Y2
+========================
+
+This preserve-data update is for a Y2 already running Reborn on Y2Linux.
+Back up your player before installing. In Innioasis Updater, open the complete
+firmware ZIP, confirm the detected model and select Keep Data if offered.
+With SP Flash Tool use Download Only and the included preserve-data scatter.
+Only BOOTIMG and ANDROID should be selected. Cancel if prompted to format.
+
+Select Settings > Skin > y2k after an upgrade. Saved preferences
+are preserved. For the album list shown in the preview, turn Cover Flow off
+under Settings > Customize > Browsing. Y2Linux's official Wi-Fi updates may
+replace the fork.
+
+y2k source: https://github.com/montyanderson/y2k
+Base system, corresponding sources, licenses and installation instructions:
+https://github.com/SchulzCode/Y2Linux/releases/tag/baseline-296

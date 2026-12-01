@@ -12,9 +12,9 @@
 
 **y2k** is a fork of [Reborn](https://github.com/SchulzCode/Y2Reborn), the click-wheel music player for the
 Innioasis Y2 running [Y2Linux](https://github.com/SchulzCode/Y2Linux). The changes below are relative to Reborn
-baseline 296. The screenshots show Classic Light with sample music from [y2k build 49c937be](https://github.com/montyanderson/y2k/commit/49c937be).
+baseline 296. The screenshots show the y2k firmware rendering the release theme with sample music.
 
-- **Menus and artwork.** Classic Light is the default skin. Albums open to a numbered track list with song
+- **Menus and artwork.** The y2k skin is selected by default. Albums open to a numbered track list with song
   durations. Home and Now Playing show the whole cover in a square frame, including the edges of wide artwork.
 - **Wheel feel.** A sustained fast spin jumps between letters in long alphabetical lists. Slow down or reverse
   to step through individual rows. Fresh settings enable strong haptic ticks and audible clicks during playback,
@@ -26,7 +26,28 @@ baseline 296. The screenshots show Classic Light with sample music from [y2k bui
 - **Playback startup.** Cover loading runs separately from audio decoding. Starting a wired track clears
   any silence queued after the last wheel click.
 
-Official Y2Linux releases ship upstream Reborn. [Y2Linux releases](https://github.com/SchulzCode/Y2Linux/releases/latest) · [Installation guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/INSTALL.md)
+## Get the y2k theme
+
+**On y2k firmware**, the theme is built in and selected on a fresh install. After an upgrade, you can choose it
+under **Settings → Skin → y2k**.
+
+**On stock Reborn**, you can install the y2k theme (formerly Classic Light) without flashing your player.
+
+1. [Download the y2k skin ZIP](https://github.com/montyanderson/y2k/releases/latest/download/y2k-theme.zip) and unzip it on your computer.
+2. Connect the Y2 and copy the extracted `y2k` folder into `Skins` on Internal Storage or the SD card.
+   Create `Skins` if needed. The file should end up at `Skins/y2k/skin.json`.
+3. Open **Settings → Skin → y2k** on the player. For the album list, turn off
+   **Settings → Customize → Browsing → Cover Flow**.
+
+The standalone skin was checked with stock Reborn baselines 296 and 300. It includes the X11 edition
+of Helvetica. Stock Reborn keeps its own controls and track lists. The wheel changes, hold-Centre seeking
+and track durations shown above come with the y2k firmware.
+
+## Get the y2k firmware
+
+Already running Reborn on Y2Linux? Back up your player, download the **preserve-data update**, and follow
+`INSTALL.txt` inside the ZIP. The scatter selects only the boot and system partitions. For a first installation,
+follow the Y2Linux guide before applying y2k. [Download y2k firmware](https://github.com/montyanderson/y2k/releases/latest/download/y2k-preserve-data.zip) · [First-install guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/INSTALL.md)
 
 ## What it does
 
@@ -64,7 +85,7 @@ Official Y2Linux releases ship upstream Reborn. [Y2Linux releases](https://githu
   ([guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/LASTFM.md)).
 
 **Making it yours**
-- **Seventeen skins** (Classic, Nano Glass, Walkman, Terminal, Winamp, Paper, Big Type, Cassette, Neon Night, Zune,
+- **Seventeen skins** (y2k, Nano Glass, Walkman, Terminal, Winamp, Paper, Big Type, Cassette, Neon Night, Zune,
   Bunny Bow, Luna XP and five Mini colours), and more by copying a skin folder into `Skins` on the player
   ([how to make one](docs/skins.md)).
 - Customize: Cover Flow on or off, how albums are sorted, lists that wrap around, a wheel click, haptic ticks, and
@@ -88,8 +109,8 @@ What is known not to work yet is listed in Y2Linux's
   password or e-mail; revoke it any time on last.fm (Settings → Applications).
 - **The connection:** HTTPS with certificate checks only; every request is signed as Last.fm requires; keys and data
   travel in the request body on curl's standard input, never on a command line.
-- **The app key** is not in this repository. Y2Linux's release build installs it as a root-only file
-  (`/usr/share/reborn/lastfm-api.json`); a build without it simply has no Last.fm. Forks: register your own key.
+- **The app key** belongs to each distribution. Public y2k images omit the upstream key, so Last.fm sign-in
+  requires your own app registration in `/usr/share/reborn/lastfm-api.json`.
 
 Code: `crates/reborn-core/src/scrobble.rs` (what counts), `crates/reborn-platform/src/scrobble.rs` (offline queue,
 log, clock), `crates/reborn-platform/src/lastfm.rs` (Last.fm API, signing), `app/reborn/src/scrobbling.rs` (the
@@ -109,7 +130,7 @@ cargo test --workspace --locked --offline
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 ```
 
-Classic Light is the default skin. For a personal build with Helvetica, run the following on a Mac
+For a personal build of the y2k theme with system Helvetica, run the following on a Mac
 with Python and fontTools before copying the skins into the image. The script also accepts a path to
 a Helvetica TTC. The two extracted faces stay in the local checkout. Builds without them use the
 bundled Open Sans faces. New sessions use strong wheel and button haptics, audible wheel clicks,
@@ -128,10 +149,16 @@ cargo run --release --bin reborn-preview -- OUT [--skin skins/classic]
 python3 tools/preview/render_previews.py OUT --output PNG_DIR
 ```
 
-The ARM binary is built only through Y2Linux's Buildroot, which provides the cross toolchain, sysroot, FFmpeg,
-SQLite, ALSA, D-Bus and Mesa. Clone y2k into a folder named `Y2Reborn` **next to** `Y2Linux`;
-`tools/build/cross.sh` is what the Buildroot recipe calls. Host tests don't prove anything about the real Y2:
-display, audio and power behaviour need the device.
+The **Release y2k** GitHub Actions workflow builds the standalone skin and the preserve-data firmware ZIP.
+Pushing a tag such as `y2k-v0.1.0` publishes both ZIPs and their SHA-256 checksums to GitHub Releases.
+Running the workflow manually builds and checks the same downloads as an Actions artifact. CI verifies the
+public font and tool downloads, cross-compiles the player and media bridge, and tests both skins with the
+ARM binaries from the stock and updated system images. The public builds use bitmap-derived Helvetica
+from the X.Org font archive. [Release workflow](.github/workflows/release.yml) · [X.Org fonts](https://www.x.org/releases/individual/font/)
+
+For a full platform build, clone y2k into a folder named `Y2Reborn` **next to** `Y2Linux`.
+Y2Linux's Buildroot provides the cross toolchain and sysroot and calls `tools/build/cross.sh`.
+Checking display, audio and power behaviour requires a real Y2.
 
 | Path | Contents |
 | --- | --- |
